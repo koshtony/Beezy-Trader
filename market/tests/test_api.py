@@ -248,6 +248,23 @@ class CalculatorTests(PipelineApiTests):
             self.assertContains(page, 'id="bz-loader"')
             self.assertContains(page, "Created by <strong>KoshTech Kenya</strong>", html=False)
 
+    def test_icons_and_robots_at_fixed_root_addresses(self):
+        home = self.client.get("/")
+        self.assertContains(home, '<link rel="icon" href="/favicon.ico"', html=False)
+        self.assertContains(home, '"@type": "WebSite", "name": "Beezy Markets"', html=False)
+        self.assertNotContains(self.client.get("/method/"), '"@type": "WebSite"')
+        for name, ctype in (("favicon.ico", "image/x-icon"), ("favicon-96x96.png", "image/png"),
+                            ("icon-192.png", "image/png"), ("apple-touch-icon.png", "image/png"),
+                            ("site.webmanifest", "application/manifest+json"), ("robots.txt", "text/plain")):
+            r = self.client.get("/" + name)
+            self.assertEqual(r.status_code, 200, name)
+            self.assertTrue(r["Content-Type"].startswith(ctype), name)
+            self.assertIn("max-age", r["Cache-Control"])
+            r.close()
+        self.assertEqual(self.client.head("/favicon.ico").status_code, 200)
+        self.assertIn(b"Disallow: /api/", b"".join(self.client.get("/robots.txt").streaming_content))
+        self.assertEqual(self.client.get("/screener").status_code, 301)  # missing-slash redirect still works
+
 
 class ExperimentTests(PipelineApiTests):
     def test_pca_eigen_markov_endpoints(self):

@@ -1,13 +1,27 @@
 """Full-page views (thin shells; data arrives via the Ninja API and HTMX fragments)."""
 
+from pathlib import Path
+
 from django.db import connection
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_safe
 
 from . import queries
 from .services import catalog
+
+# Served at the site root under fixed names: browsers, phones and search engines (Google's results-page
+# icon included) look for them there, and the address must not change between deploys.
+PUBLIC_DIR = Path(__file__).resolve().parent / "public"
+PUBLIC_FILES = {
+    "favicon.ico": "image/x-icon",
+    "favicon-96x96.png": "image/png",
+    "icon-192.png": "image/png",
+    "apple-touch-icon.png": "image/png",
+    "site.webmanifest": "application/manifest+json",
+    "robots.txt": "text/plain; charset=utf-8",
+}
 
 
 @require_GET
@@ -138,6 +152,15 @@ def method(request):
         "nav": "method",
     }
     return render(request, "market/method.html", ctx)
+
+
+@require_safe
+def public_file(request, name: str):
+    if name not in PUBLIC_FILES:
+        raise Http404
+    resp = FileResponse(open(PUBLIC_DIR / name, "rb"), content_type=PUBLIC_FILES[name])
+    resp["Cache-Control"] = "public, max-age=604800"  # a week
+    return resp
 
 
 @never_cache

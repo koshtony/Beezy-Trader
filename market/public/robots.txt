@@ -1,0 +1,4 @@
+# Beezy Markets
+User-agent: *
+Disallow: /api/
+Disallow: /admin/

@@ -17,4 +17,6 @@ urlpatterns = [
     path("api/", api.urls),
     path("admin/", admin.site.urls),
     path("healthz", views.healthz, name="healthz"),
+    # favicon, app icons, manifest and robots.txt at fixed root addresses
+    *[path(name, views.public_file, {"name": name}) for name in views.PUBLIC_FILES],
 ]

@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Beezy Markets · NSE Stocks{% endblock %}</title>
   <meta name="description" content="Nairobi Securities Exchange trading assistant — valuation, projections, news, picks and a portfolio calculator.">
-  <link rel="icon" type="image/png" href="{% static 'market/img/favicon.png' %}">
+  <!-- Icons at fixed root addresses: browser tabs, phones, and the round icon beside Google results -->
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0a0a0c">
+  {% if request.path == "/" %}<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Beezy Markets", "alternateName": "Beezy Trader", "url": "{{ request.build_absolute_uri }}"}</script>{% endif %}
   <script>
     // Apply the saved theme before first paint (same choice and key as Beezy Sales)
     try {
