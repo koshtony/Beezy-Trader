@@ -238,6 +238,12 @@ down runs as soon as it is back.
 * The refresh endpoints need staff login or `BEEZY_API_KEY`.
 * Rate limits see the real client IP behind Railway's proxy.
 
+**Database**: SQLite on the volume by default; PostgreSQL when `DATABASE_URL` (a `postgres://` URL, or a host with
+`PGPORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`) is set. `python manage.py copy_to_postgres [--from FILE]
+[--replace]` copies every row from SQLite into PostgreSQL in one transaction, keeping ids and timestamps, and checks the
+row counts (users sign in again; sessions aren't copied). With PostgreSQL, start-up just runs `migrate` (no seed file or
+file backups: use the database service's backups or `pg_dump`).
+
 **Accounts** (`/account/`): anyone can sign up with an email address and password; the account becomes active once
 they enter the 6-digit code emailed to them (valid 15 minutes, 5 tries, a new code at most once a minute). They can then
 add **passkeys** (fingerprint, face or phone screen lock) on the account page and sign in with them instead of a password;

@@ -98,6 +98,39 @@ DATABASES = {
     }
 }
 
+
+def _postgres() -> dict | None:
+    """PostgreSQL when it is configured: DATABASE_URL as a postgres:// URL (Railway's ${{Postgres.DATABASE_URL}}),
+    or its parts (host in DATABASE_URL / PGHOST / POSTGRES_HOST, plus port, database, user and password)."""
+    from urllib.parse import unquote, urlsplit
+
+    env = os.environ.get
+    url = env("DATABASE_URL", "").strip()
+    if url.startswith(("postgres://", "postgresql://")):
+        u = urlsplit(url)
+        host, port, name = u.hostname, u.port, (u.path or "/").lstrip("/")
+        user, password = unquote(u.username or ""), unquote(u.password or "")
+    else:
+        host = (url if url and "://" not in url else "") or env("PGHOST") or env("POSTGRES_HOST")
+        if not host:
+            return None
+        port = env("PGPORT") or env("POSTGRES_PORT")
+        name = env("PGDATABASE") or env("POSTGRES_DB") or "postgres"
+        user = env("PGUSER") or env("POSTGRES_USER") or "postgres"
+        password = env("PGPASSWORD") or env("POSTGRES_PASSWORD") or ""
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": host, "PORT": str(port or 5432), "NAME": name, "USER": user, "PASSWORD": password,
+        "OPTIONS": {"sslmode": env("BEEZY_DB_SSLMODE", "prefer"), "connect_timeout": 15},
+        "CONN_MAX_AGE": 0 if DEBUG else 300,
+        "CONN_HEALTH_CHECKS": True,
+    }
+
+
+if _postgres() is not None:
+    SQLITE_DATABASE = DATABASES["default"]  # still readable, e.g. to copy it across (manage.py copy_to_postgres)
+    DATABASES["default"] = _postgres()
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",

@@ -208,8 +208,10 @@ class FailoverTests(TestCase):
 
     def test_index_comes_from_rokam_when_the_source_has_none(self):
         snap = good_snapshot(as_of=timezone.localdate())
-        rokam = afx.MarketSnapshot(as_of=timezone.localdate() - dt.timedelta(days=1), nasi=236.58, nasi_change=-1.28,
-                                   market_cap=None, rows=[])
+        before = timezone.localdate() - dt.timedelta(days=1)
+        while before.weekday() >= 5:  # Rokam dates its list by trading day (a weekend would be moved to Friday)
+            before -= dt.timedelta(days=1)
+        rokam = afx.MarketSnapshot(as_of=before, nasi=236.58, nasi_change=-1.28, market_cap=None, rows=[])
         with mock.patch.object(prices, "fetch_snapshot", return_value=(snap, "mansa", [])), \
              mock.patch.object(prices, "fetch_source", return_value=rokam):
             ingest.update_daily_prices()

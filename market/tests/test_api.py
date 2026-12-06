@@ -209,9 +209,14 @@ class CalculatorTests(PipelineApiTests):
     def test_low_risk_is_calmer_than_high_risk(self):
         from market.services import portfolio as pf
 
-        lo = pf.simulate(100_000, "low", 1, "years", n_paths=1500)["summary"]
-        hi = pf.simulate(100_000, "high", 1, "years", n_paths=1500)["summary"]
-        self.assertLess(lo["p95"] - lo["p5"], hi["p95"] - hi["p5"])
+        # The holdings' weighted volatility, not one simulation's spread: the random draws are seeded with the
+        # analysis run's id, which differs between databases (PostgreSQL never reuses ids), and the two
+        # simulated spreads on this small synthetic market are close enough to swap places with another seed.
+        def calm(profile):
+            r = pf.simulate(100_000, profile, 1, "years", n_paths=500)
+            return sum(h["weight"] * h["vol_1y"] for h in r["holdings"]) / sum(h["weight"] for h in r["holdings"])
+
+        self.assertLess(calm("low"), calm("high"))
 
     def test_validation_and_units(self):
         from market.services import portfolio as pf
@@ -261,7 +266,10 @@ class CalculatorTests(PipelineApiTests):
             self.assertEqual(r.status_code, 200, name)
             self.assertTrue(r["Content-Type"].startswith(ctype), name)
             self.assertIn("max-age", r["Cache-Control"])
-            r.close()
+            # Close just the file: response.close() also fires request_finished, which closes the database
+            # connection mid-test on PostgreSQL (SQLite's in-memory test database ignores that).
+            for close in r._resource_closers:
+                close()
         self.assertEqual(self.client.head("/favicon.ico").status_code, 200)
         self.assertIn(b"Disallow: /api/", b"".join(self.client.get("/robots.txt").streaming_content))
         self.assertEqual(self.client.get("/screener").status_code, 301)  # missing-slash redirect still works

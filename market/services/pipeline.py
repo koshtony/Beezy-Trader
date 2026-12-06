@@ -384,8 +384,9 @@ def prune(now=None) -> str:
         ).delete()[0]
         projs = Projection.objects.filter(as_of__lt=now.date() - dt.timedelta(days=keep["projections"])).delete()[0]
         heads = NewsArticle.objects.filter(published_at__lt=now - dt.timedelta(days=keep["news"])).delete()[0]
-        with connection.cursor() as c:
-            c.execute("PRAGMA optimize")
+        if connection.vendor == "sqlite":  # PostgreSQL's autovacuum keeps its statistics up to date itself
+            with connection.cursor() as c:
+                c.execute("PRAGMA optimize")
         jl.message = f"removed {runs} runs, {jobs} job logs, {projs} projections, {heads} headlines"
         return jl.message
 

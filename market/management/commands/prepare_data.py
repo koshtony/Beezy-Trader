@@ -51,6 +51,10 @@ class Command(BaseCommand):
     help = "Prepare the production database: guarded seed install, backup before migrations, migrate."
 
     def handle(self, *args, **opts):
+        if not settings.DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+            # PostgreSQL: no seed file or file backups here (the database service keeps its own backups).
+            call_command("migrate", interactive=False, verbosity=1)
+            return
         db = Path(settings.DATABASES["default"]["NAME"])
         data = db.parent
         data.mkdir(parents=True, exist_ok=True)

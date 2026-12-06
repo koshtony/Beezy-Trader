@@ -28,10 +28,14 @@ class Busy(RuntimeError):
 
 
 def lock_path(name: str) -> Path:
-    """Next to the database file (db.sqlite3-jobs.lock), so it is shared by everything using that DB."""
-    db = str(settings.DATABASES["default"]["NAME"])
-    if db == ":memory:" or db.startswith("file:"):  # test database: private to this test process
-        return Path(tempfile.gettempdir()) / f"beezy-test-{os.getpid()}-{name}.lock"
+    """Next to the SQLite database file (db.sqlite3-jobs.lock), or in the data folder with PostgreSQL, so it is
+    shared by everything on this server using that database."""
+    conf = settings.DATABASES["default"]
+    db = str(conf["NAME"])
+    if db == ":memory:" or db.startswith("file:") or db.startswith("test_"):
+        return Path(tempfile.gettempdir()) / f"beezy-test-{os.getpid()}-{name}.lock"  # test database: this process only
+    if not conf["ENGINE"].endswith("sqlite3"):
+        return Path(settings.DATA_DIR) / f"beezy-{name}.lock"
     path = Path(db)
     return path.with_name(f"{path.name}-{name}.lock")
 

@@ -15,6 +15,8 @@ class Command(BaseCommand):
         parser.add_argument("output", nargs="?", default="seed.sqlite3")
 
     def handle(self, *args, **opts):
+        if not settings.DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+            raise CommandError("The database is PostgreSQL: back it up with pg_dump (or the database service's backups).")
         out = Path(opts["output"]).resolve()
         if out.exists():
             raise CommandError(f"{out} already exists")
