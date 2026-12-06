@@ -1,0 +1,71 @@
+{% extends "market/base.html" %}{% load static beezy %}
+{% block title %}Visitors · Beezy Markets{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><script src="{% static 'market/vendor/plotly-basic.min.js' %}" defer></script>{% endblock %}
+{% block content %}
+<h1 class="banner">Visitors</h1>
+<p class="standfirst">Page views of the site's pages by people (not bots, not staff), counted without cookies. A <b>visit</b> is one
+  visitor on one day: visitors aren't followed across days, so one person on three days is three visits. No IP address is stored.</p>
+
+<nav class="tabs" aria-label="Period">
+  {% for n in ranges %}<a class="tab{% if n == s.days %} on{% endif %}" href="?days={{ n }}"{% if n == s.days %} aria-current="page"{% endif %}>{{ n }} days</a>{% endfor %}
+</nav>
+
+<section class="tiles" aria-label="Totals">
+  <div class="tile"><div class="label">Visitors today</div><div class="value hero">{{ s.visitors_today|num:0 }}</div>
+    <div class="sub">{{ s.views_today|num:0 }} page view{{ s.views_today|pluralize }}</div></div>
+  <div class="tile"><div class="label">Visits · last 7 days</div><div class="value">{{ s.visits_7|num:0 }}</div></div>
+  <div class="tile"><div class="label">Visits · last {{ s.days }} days</div><div class="value">{{ s.visits|num:0 }}</div></div>
+  <div class="tile"><div class="label">Page views · last {{ s.days }} days</div><div class="value">{{ s.views|num:0 }}</div>
+    <div class="sub">{% if per_visit %}{{ per_visit|num:1 }} per visit{% else %}—{% endif %}</div></div>
+</section>
+
+<section aria-labelledby="per-day">
+  <h2 class="section-head" id="per-day">Visitors per day</h2>
+  {% if s.since %}
+  <div id="visits-chart" class="chart short" role="img" aria-label="Visitors per day, {{ s.start|date:'j M' }} to {{ s.today|date:'j M Y' }}"></div>
+  <details>
+    <summary class="note">Table view</summary>
+    <div class="scroll-x"><table class="ledger compact">
+      <thead><tr><th>Date</th><th class="n">Visitors</th><th class="n">Page views</th></tr></thead>
+      <tbody>{% for d in series_desc %}<tr><td class="nowrap">{{ d.date|date:"D j M Y" }}</td><td class="n">{{ d.visitors|num:0 }}</td><td class="n">{{ d.views|num:0 }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+  {% else %}
+  <p class="empty">No visits counted yet. Counting starts with the first page view after this update.</p>
+  {% endif %}
+</section>
+
+<section class="two-col">
+  <div class="column">
+    <h2 class="section-head">Top pages · {{ s.days }} days</h2>
+    {% if pages %}
+    <table class="ledger bars"><thead><tr><th>Page</th><th><span class="sr">Share</span></th><th class="n">Views</th></tr></thead>
+      <tbody>{% for p in pages %}
+        <tr><th scope="row"><a href="{{ p.path }}">{{ p.path }}</a></th>
+          <td class="bar-cell"><span class="bar series" style="width: {{ p.width }}%"></span></td>
+          <td class="n">{{ p.views|num:0 }}</td></tr>
+      {% endfor %}</tbody></table>
+    {% else %}<p class="empty">No page views in this period.</p>{% endif %}
+  </div>
+  <div class="column">
+    <h2 class="section-head">Where visitors came from · {{ s.days }} days</h2>
+    {% if s.visits %}
+    <table class="ledger bars"><thead><tr><th>Source</th><th><span class="sr">Share</span></th><th class="n">Visits</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Direct, bookmarks or apps</th>
+          <td class="bar-cell"><span class="bar series" style="width: {{ direct_width }}%"></span></td>
+          <td class="n">{{ s.direct|num:0 }}</td></tr>
+        {% for r in referrers %}
+        <tr><th scope="row">{{ r.referrer }}</th>
+          <td class="bar-cell"><span class="bar series" style="width: {{ r.width }}%"></span></td>
+          <td class="n">{{ r.visits|num:0 }}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    <p class="note">The site a visitor arrived from on their first page of the day.</p>
+    {% else %}<p class="empty">No visits in this period.</p>{% endif %}
+  </div>
+</section>
+{% if s.since %}<p class="note">Counting since {{ s.since|date:"j M Y" }}.</p>{% endif %}
+{{ chart|json_script:"visits-data" }}
+{% endblock %}
+{% block scripts %}<script>document.addEventListener("DOMContentLoaded", () => window.Beezy && Beezy.visitsChart());</script>{% endblock %}

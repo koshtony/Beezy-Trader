@@ -1,0 +1,15 @@
+{% extends "market/base.html" %}
+{% block title %}Reset your password · Beezy Markets{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="banner">Reset your password</h1>
+  <p class="standfirst">Enter your account's email address and we'll send a 6-digit code.</p>
+  {% if not email_ready %}<div class="callout">Password resets work once email delivery is set up for this site.</div>
+  {% else %}
+  <form method="post" class="auth-card card" novalidate>{% csrf_token %}
+    {% include "accounts/partials/field.html" with f=form.email %}
+    <button class="btn btn-accent" type="submit">Send code</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -6,7 +6,7 @@ from ._base import job_lock
 
 
 class Command(BaseCommand):
-    help = "Scrape today's NSE closing prices (one request to afx.kwayisi.org) and store them."
+    help = "Scrape today's NSE closing prices (one request, from the first source that works) and store them."
 
     def handle(self, *args, **opts):
         with job_lock(self):

@@ -1,0 +1,18 @@
+{% extends "market/base.html" %}
+{% block title %}Activate your account · Beezy Markets{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="banner">Check your email</h1>
+  <p class="standfirst">We sent a 6-digit code to <b>{{ email }}</b>. Enter it here to finish creating your account.
+    It works for 15 minutes. Not there? Check the spam folder.</p>
+  <form method="post" class="auth-card card" novalidate>{% csrf_token %}
+    {% include "accounts/partials/form_errors.html" %}
+    {% include "accounts/partials/field.html" with f=form.code %}
+    <button class="btn btn-accent" type="submit">Activate account</button>
+  </form>
+  <form method="post" class="auth-aside">{% csrf_token %}
+    <input type="hidden" name="action" value="resend">
+    <button class="linkish" type="submit">Send a new code</button> · <a class="linkish" href="{% url 'register' %}">Use a different email</a>
+  </form>
+</section>
+{% endblock %}

@@ -14,6 +14,8 @@ GLOSSARY: list[tuple[str, list[tuple[str, str]]]] = [
         ("Liquid / thinly traded", "Liquid counters trade enough every day to buy or sell easily; thinly traded ones don't."),
         ("Suspended", "Trading in the counter has been halted by the exchange or regulator."),
         ("Session / close", "A trading day (09:30–15:00 EAT) and the last price of that day."),
+        ("OHLCV", "Open, High, Low, Close, Volume: one row per session in the price data, as recorded; Open is "
+                  "blank because the NSE publishes no opening price."),
         ("Gainers / losers", "Counters with the biggest rise or fall in the latest session."),
         ("Most active", "Counters with the highest turnover in the latest session."),
         ("Breadth", "How many counters rose (advancers), fell (decliners) or stayed unchanged."),

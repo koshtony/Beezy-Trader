@@ -1,0 +1,9 @@
+{% autoescape off %}Hello{% if name %} {{ name }}{% endif %},
+
+Someone tried to create a Beezy Markets account with this email address, but you already have one.
+Sign in at {{ site }}/account/login/ (forgot your password? use "Forgot your password?" there).
+
+If it wasn't you, you can ignore this email.
+
+Beezy Markets · {{ site }}
+{% endautoescape %}

@@ -7,6 +7,7 @@
   <div>
     <div class="kicker">{{ d.sector }}{% if d.suspended %} · <span class="down">SUSPENDED</span>{% endif %}{% if non_equity %} · not an ordinary share{% endif %}</div>
     <h1 class="stock-title">{{ d.name }} <span class="tkr-badge">NSE: {{ d.ticker }}</span></h1>
+    {% include "accounts/partials/watch_button.html" with ticker=d.ticker on=followed %}
     <div class="price-line">
       <span class="big-price"><span class="kes">KES</span> {{ d.row.price|num }}</span>
       <span class="{{ d.row.change|tone }} chg">{{ d.row.change|arrow }} {{ d.row.change|signed }} ({{ d.row.change_pct|spctv }})</span>

@@ -1,0 +1,22 @@
+{% extends "market/base.html" %}
+{% block title %}Create an account · Beezy Markets{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="banner">Create an account</h1>
+  <p class="standfirst">Follow the stocks you care about: every page then opens on them. Save the portfolios you build in the calculator
+    and see what they're worth each day. We'll email you a 6-digit code to activate the account.</p>
+  {% if not email_ready %}
+  <div class="callout">Sign-ups open once email delivery is set up for this site.</div>
+  {% else %}
+  <form method="post" class="auth-card card" novalidate>{% csrf_token %}
+    {% include "accounts/partials/form_errors.html" %}
+    {% include "accounts/partials/field.html" with f=form.name %}
+    {% include "accounts/partials/field.html" with f=form.email %}
+    {% include "accounts/partials/field.html" with f=form.password %}
+    {% include "accounts/partials/field.html" with f=form.password2 %}
+    <button class="btn btn-accent" type="submit">Create account</button>
+    <p class="note">Already have one? <a class="linkish" href="{% url 'login' %}">Sign in</a></p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

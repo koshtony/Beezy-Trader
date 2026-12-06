@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
+from .. import ohlc
 from ..models import Fundamentals, JobLog, NewsArticle, PriceBar, Stock
 from . import afx, catalog, news, stockanalysis
 
@@ -94,6 +95,11 @@ def index_stock() -> Stock:
 
 
 # ---------------------------------------------------------------- prices
+# Sources whose closes match the NSE's official daily price list (see services/prices.py).
+OFFICIAL_SOURCES = {"rokam", "africanfinancials"}
+OFFICIAL_LABELS = {"rokam-daily", "africanfinancials-daily", "rokam-hist"}
+
+
 def store_snapshot(snap: afx.MarketSnapshot, source: str = "afx") -> int:
     """Upsert the daily price list (from any source in services/prices.py). Returns bars written."""
     label = f"{source}-daily"
@@ -102,21 +108,18 @@ def store_snapshot(snap: afx.MarketSnapshot, source: str = "afx") -> int:
         as_of -= dt.timedelta(days=1)
     as_of = _session_date(snap, as_of)
     written = 0
+    # A fallback list (AFX, Mansa Markets) never replaces a close that matches the NSE's official list.
+    official = set() if source in OFFICIAL_SOURCES else set(
+        PriceBar.objects.filter(date=as_of, source__in=OFFICIAL_LABELS).values_list("stock__ticker", flat=True))
     with transaction.atomic():
         for row in snap.rows:
             stock = ensure_stock(row.ticker, row.name, suspended=row.suspended)
-            if row.price is None or row.suspended:
+            if row.price is None or row.suspended or row.ticker in official:
                 continue
-            PriceBar.objects.update_or_create(
-                stock=stock,
-                date=as_of,
-                defaults={
-                    "close": row.price,
-                    "volume": row.volume or 0,
-                    "change": row.change or 0.0,
-                    "source": label,
-                },
-            )
+            values = {"close": row.price, "volume": row.volume or 0, "change": row.change or 0.0, "source": label}
+            if row.high is not None and row.low is not None:
+                values.update(high=row.high, low=row.low)  # a source without ranges keeps any already stored
+            PriceBar.objects.update_or_create(stock=stock, date=as_of, defaults=values)
             written += 1
         if snap.nasi:
             idx = index_stock()
@@ -164,33 +167,126 @@ def update_daily_prices() -> int:
         snap, source, problems = prices.fetch_snapshot()
         n = store_snapshot(snap, source)
         LAST_PRICE_SOURCE = source
-        nasi = f"NASI {snap.nasi}" if snap.nasi else _index_from_rokam(source)
+        nasi, ranges = _extras_from_rokam(source, need_index=not snap.nasi)
+        if snap.nasi:
+            nasi = f"NASI {snap.nasi}"
         row.message = (f"{n} closes for {snap.as_of} via {prices.NAMES[source]}"
                        + (f" ({nasi})" if nasi else "")
+                       + (f" · {ranges}" if ranges else "")
                        + (f" · skipped {'; '.join(problems)}" if problems else ""))
         return n
 
 
-def _index_from_rokam(source: str) -> str:
-    """Mansa Markets and African Financials don't publish NASI; take it from Rokam (at most a day behind)."""
+def _extras_from_rokam(source: str, need_index: bool) -> tuple[str, str]:
+    """What the other sources lack, from Rokam's list (official NSE values): NASI (Mansa Markets, African
+    Financials), every source's day highs / lows, and the right close where a fallback recorded one late.
+    Returns (NASI note, ranges note); a failure only skips the extras."""
     from . import prices
 
     if source == "rokam" or prices.is_down("rokam"):
-        return ""
+        return "", ""
     try:
         snap = prices.fetch_source("rokam")
-        if snap.nasi is None or snap.as_of is None:
-            return ""
+    except Exception as exc:
+        log.warning("Rokam extras failed: %s", exc)
+        return "", ""
+    nasi = ""
+    if need_index and snap.nasi is not None and snap.as_of is not None:
         store_snapshot(afx.MarketSnapshot(as_of=snap.as_of, nasi=snap.nasi, nasi_change=snap.nasi_change,
                                           market_cap=None, rows=[]), "rokam")
-        return f"NASI {snap.nasi} on {snap.as_of} via Rokam"
-    except Exception as exc:
-        log.warning("NASI from Rokam failed: %s", exc)
+        nasi = f"NASI {snap.nasi} on {snap.as_of} via Rokam"
+    if snap.as_of is None:
+        return nasi, ""
+    sessions = {r.ticker: [prices.DayRange(date=snap.as_of, low=r.low, high=r.high, close=r.price, volume=r.volume,
+                                           change=r.change)]
+                for r in snap.rows if r.high is not None and r.low is not None}
+    ranged, corrected = store_official(sessions, label="rokam-daily")
+    note = ", ".join(x for x in (f"day ranges for {ranged}" if ranged else "",
+                                 f"{corrected} late closes corrected" if corrected else "") if x)
+    return nasi, (f"{note} via Rokam" if note else "")
+
+
+# Closes within this fraction of Rokam's are the same price (rounding), not a late one.
+CLOSE_TOLERANCE = 0.001
+
+
+def store_official(sessions: dict[str, list], now: dt.datetime | None = None, label: str = "rokam-hist") -> tuple[int, int]:
+    """Bring stored sessions in line with Rokam's (prices.DayRange by ticker), which match the NSE's official
+    daily price list. Returns (sessions updated, closes corrected).
+
+    Each stored session of the same date gets the official day high / low; a close that differs (a fallback
+    source such as AFX often records a thin counter's previous price under the new date) is replaced, with
+    its day change (None when Rokam gives none) and `label` as its source. A recorded volume is kept, except
+    on a corrected session and Rokam's own daily ones (once stored rounded, "4.6M"); an unknown one is filled.
+    A session still trading (before CLOSE_FINAL_AT) is left alone, so nothing partial is stored. Sessions
+    missing from the database are not added.
+    """
+    from .accuracy import CLOSE_FINAL_AT
+
+    now = timezone.localtime(now)
+    settled = now.date() if now.time() >= CLOSE_FINAL_AT else now.date() - dt.timedelta(days=1)
+    dates = {r.date for rs in sessions.values() for r in rs if r.date <= settled}
+    if not dates:
+        return 0, 0
+    by_key = {(t, r.date): r for t, rs in sessions.items() for r in rs}
+    bars = PriceBar.objects.filter(stock__ticker__in=list(sessions), date__in=dates).select_related("stock")
+    changed, corrected = [], 0
+    for b in bars:
+        r = by_key.get((b.stock.ticker, b.date))
+        if r is None:
+            continue
+        b.high, b.low = r.high, r.low
+        late = bool(r.close) and abs(r.close / b.close - 1) > CLOSE_TOLERANCE
+        if late:
+            log.info("%s %s: close %s corrected to %s (was from %s)", b.stock.ticker, b.date, b.close, r.close, b.source)
+            b.close, b.change, b.source = r.close, r.change, label
+            corrected += 1
+        if r.volume is not None and (late or b.volume is None or b.source == "rokam-daily"):
+            b.volume = r.volume
+        changed.append(b)
+    PriceBar.objects.bulk_update(changed, ["high", "low", "volume", "close", "change", "source"], batch_size=1000)
+    return len(changed), corrected
+
+
+def verify_recent(tickers: list[str] | None = None) -> tuple[int, int]:
+    """Check about the last 60 sessions of every counter against its Rokam page: official day highs, lows and
+    exact volumes, and any close recorded late corrected. Returns (sessions checked, closes corrected)."""
+    from . import http, prices
+
+    with job("verify") as row:
+        pages = prices.rokam_pages(http.fetch(prices.URLS["rokam"], browser_ua=True))
+        known = set(Stock.objects.filter(kind=Stock.KIND_EQUITY).values_list("ticker", flat=True))
+        wanted = {t.upper() for t in tickers} if tickers else known
+        todo = sorted((t, url) for t, url in pages.items() if t in wanted and t in known)
+        checked = corrected = 0
+        failed = []
+        for i, (ticker, url) in enumerate(todo, 1):
+            _progress(row, f"{i}/{len(todo)} {ticker}")
+            try:
+                n, c = store_official({ticker: prices.parse_rokam_history(http.fetch(url, browser_ua=True))})
+                checked, corrected = checked + n, corrected + c
+            except Exception as exc:
+                failed.append(ticker)
+                log.warning("verifying %s failed: %s", ticker, exc)
+        row.message = (f"{checked} sessions across {len(todo)} counters checked against Rokam, "
+                       f"{corrected} late closes corrected" + (f" · failed: {', '.join(failed)}" if failed else ""))
+    return checked, corrected
+
+
+BUNDLE_COLUMNS = ["ticker", *ohlc.COLUMNS, "change", "source"]
+
+
+def _fmt(v) -> str:
+    if v is None:
         return ""
+    return str(v) if isinstance(v, int) else f"{v:.10g}"
 
 
 def export_history(folder: Path | None = None) -> tuple[int, int]:
-    """Write every stock and every daily close to the bundle. Returns (stocks, closes)."""
+    """Write every stock and every session (Date, Open, High, Low, Close, Volume) to the bundle. Returns (stocks, bars).
+
+    Recorded values only: a field no source recorded is blank (see market/ohlc.py).
+    """
     folder = folder or BUNDLE_DIR
     folder.mkdir(parents=True, exist_ok=True)
     stocks = list(Stock.objects.order_by("ticker"))
@@ -202,10 +298,10 @@ def export_history(folder: Path | None = None) -> tuple[int, int]:
     n = 0
     with gzip.open(folder / "price_history.csv.gz", "wt", newline="", compresslevel=9) as fh:
         w = csv.writer(fh)
-        w.writerow(["ticker", "date", "close", "volume", "change", "source"])
-        rows = PriceBar.objects.order_by("stock__ticker", "date").values_list("stock__ticker", "date", "close", "volume", "change", "source")
-        for t, d, c, v, ch, src in rows.iterator(chunk_size=10000):
-            w.writerow([t, d.isoformat(), f"{c:g}", v or "", "" if ch is None else f"{ch:g}", src])
+        w.writerow(BUNDLE_COLUMNS)
+        for r in ohlc.rows(PriceBar.objects.order_by("stock__ticker", "date")):
+            w.writerow([r["ticker"], r["Date"], _fmt(r["Open"]), _fmt(r["High"]), _fmt(r["Low"]), _fmt(r["Close"]),
+                        _fmt(r["Volume"]), _fmt(r["change"]), r["source"]])
             n += 1
     return len(stocks), n
 
@@ -231,10 +327,20 @@ def import_bundled_history(folder: Path | None = None) -> int:
                 sid = ids.get(r["ticker"])
                 if sid is None:
                     continue
-                d = dt.date.fromisoformat(r["date"])
+                # Bundles before the OHLCV columns: ticker,date,close,volume,change,source
+                d = dt.date.fromisoformat(r.get("Date") or r["date"])
                 last = max(last, d) if last else d
-                batch.append(PriceBar(stock_id=sid, date=d, close=float(r["close"]),
-                                      volume=int(r["volume"]) if r["volume"] else 0,
+                vol = r.get("Volume", r.get("volume"))
+                if vol:
+                    volume = int(float(vol))
+                elif "Volume" not in r and r["source"].endswith("-daily"):
+                    volume = 0  # older bundles wrote a daily list's 0 (no trades) as blank
+                else:
+                    volume = None  # never recorded
+                high, low = r.get("High"), r.get("Low")
+                batch.append(PriceBar(stock_id=sid, date=d, close=float(r.get("Close") or r["close"]),
+                                      high=float(high) if high else None, low=float(low) if low else None,
+                                      volume=volume,
                                       change=float(r["change"]) if r["change"] else None, source=r["source"]))
                 if len(batch) >= 5000:
                     PriceBar.objects.bulk_create(batch, ignore_conflicts=True)
@@ -251,7 +357,10 @@ def import_bundled_history(folder: Path | None = None) -> int:
 def store_history(stock: Stock, points: list[tuple[dt.date, float]]) -> int:
     if not points:
         return 0
-    bars = [PriceBar(stock=stock, date=d, close=c, source="afx-hist") for d, c in points]
+    # Only AFX's own history is refreshed: a daily list's close, or one corrected from Rokam, is never
+    # overwritten by AFX's chart (which can be a day late for thin counters).
+    kept = set(PriceBar.objects.filter(stock=stock).exclude(source="afx-hist").values_list("date", flat=True))
+    bars = [PriceBar(stock=stock, date=d, close=c, source="afx-hist") for d, c in points if d not in kept]
     with transaction.atomic():
         PriceBar.objects.bulk_create(
             bars,

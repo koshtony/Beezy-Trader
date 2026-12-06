@@ -45,6 +45,8 @@ class ListingRow:
     price: float | None
     change: float | None
     suspended: bool
+    high: float | None = None  # day's range, where the source publishes it
+    low: float | None = None
 
 
 @dataclass

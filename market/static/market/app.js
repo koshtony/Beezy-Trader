@@ -260,6 +260,26 @@
     });
   }
 
+  // ------------------------------------------------------------ visitor stats (staff page)
+  function visitsChart() {
+    const el = document.getElementById("visits-chart");
+    const src = document.getElementById("visits-data");
+    if (!el || !src || !window.Plotly) return;
+    const d = JSON.parse(src.textContent);
+    draw(el, (C) => {
+      const trace = {
+        type: "bar", name: "Visitors", x: d.dates, y: d.visitors, customdata: d.views,
+        marker: { color: C.s1, cornerradius: 4 },
+        hovertemplate: "<b>%{x|%a %d %b %Y}</b><br>%{y:,} visitor(s)<br>%{customdata:,} page view(s)<extra></extra>",
+      };
+      const L = baseLayout(C, { bargap: d.dates.length > 120 ? 0.05 : 0.2, showlegend: false });
+      Object.assign(L.yaxis, { rangemode: "tozero", tickformat: ",d", fixedrange: true });
+      Object.assign(L.xaxis, { type: "date", fixedrange: true });
+      L.margin = { l: 44, r: 12, t: 8, b: 36 };
+      Plotly.react(el, [trace], L, CONFIG);
+    });
+  }
+
   document.addEventListener("click", (e) => {
     const q = e.target.closest(".quick [data-h]");
     if (q) {
@@ -652,5 +672,5 @@
     if (empty) empty.hidden = shown > 0;
   });
 
-  window.Beezy = { scatter, stockCharts, calcChart, expCharts, factorCharts, setTheme, openDisclaimer, kes };
+  window.Beezy = { scatter, stockCharts, calcChart, visitsChart, expCharts, factorCharts, setTheme, openDisclaimer, kes };
 })();

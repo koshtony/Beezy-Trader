@@ -9,6 +9,7 @@ from django.core.cache import cache
 from django.db.models import Max
 from django.utils import timezone
 
+from . import ohlc
 from .models import JobLog, NewsArticle, PriceBar, Projection, RecommendationRun, Stock, StockAnalytics
 from .security import safe_url
 from .services import accuracy, catalog, experiments, factors, pipeline, portfolio
@@ -190,12 +191,13 @@ def latest_projections(st: Stock) -> list[dict]:
 
 @cached("history", 300)
 def price_history(ticker: str, days: int = 0) -> list[dict]:
+    """Daily OHLCV bars, oldest first; fields no source recorded are None (see market/ohlc.py)."""
     qs = PriceBar.objects.filter(stock__ticker=ticker.upper()).order_by("date")
     if days:
         qs = qs.filter(date__gte=timezone.localdate() - dt.timedelta(days=days))
     return [
-        {"date": d.isoformat(), "close": c, "volume": v}
-        for d, c, v in qs.values_list("date", "close", "volume")
+        {"date": r["Date"], "open": r["Open"], "high": r["High"], "low": r["Low"], "close": r["Close"], "volume": r["Volume"]}
+        for r in ohlc.rows(qs)
     ]
 
 
@@ -242,10 +244,13 @@ def chart_payload(ticker: str) -> dict | None:
     }
 
 
-def news(ticker: str | None = None, label: str = "", limit: int = 30) -> list[dict]:
+def news(ticker: str | None = None, label: str = "", limit: int = 30, tickers=None) -> list[dict]:
+    """Latest headlines: one counter's, a list of counters' (`tickers`, e.g. someone's followed stocks) or all."""
     qs = NewsArticle.objects.select_related("stock")
     if ticker:
         qs = qs.filter(stock__ticker=ticker.upper())
+    if tickers is not None:
+        qs = qs.filter(stock__ticker__in=list(tickers))
     if label in ("positive", "negative", "neutral"):
         qs = qs.filter(label=label)
     out = []

@@ -1,9 +1,14 @@
 """Daily NSE price list from several independent sources, tried in turn.
 
-    afx                 afx.kwayisi.org/nse/                       primary; NASI; 60 s crawl delay
-    mansa               mansamarkets.com/kenya                     end-of-day board, ticker + volume
+    rokam               stocks.rokamsystem.co.ke                   primary; close/prev/volume/day high and low, NASI
     africanfinancials   africanfinancials.com (NSE share prices)   per-row trade dates, exact volumes
-    rokam               stocks.rokamsystem.co.ke                   close/prev/volume and NASI as data attributes
+    afx                 afx.kwayisi.org/nse/                       NASI; 60 s crawl delay
+    mansa               mansamarkets.com/kenya                     end-of-day board, ticker + volume
+
+Rokam and African Financials match the NSE's official daily price list (checked against the
+exchange's own lists for 20 Nov and 4 Dec 2026). AFX often shows a thinly traded counter's
+previous price under the new date, i.e. a day late, and Mansa Markets differs from both, so they
+are only fallbacks; ingest.verify_recent() later corrects anything a fallback recorded late.
 
 Every source is parsed into the same `afx.MarketSnapshot`. A snapshot is used only if it passes
 sanity checks (enough counters, a recent date, prices in line with the stored closes); otherwise the
@@ -13,9 +18,11 @@ crawling in their robots.txt; each is fetched once per refresh.
 """
 
 import datetime as dt
+import json
 import logging
 import re
 from collections import Counter
+from dataclasses import dataclass
 from statistics import median
 
 from bs4 import BeautifulSoup
@@ -135,13 +142,72 @@ def parse_rokam(html: str) -> MarketSnapshot:
             if code.upper() == "^NASI":
                 nasi, nasi_change = price, change
             continue
-        tds = tr.find_all("td")
-        vol = _num(tds[14].get_text(strip=True)) if len(tds) > 14 else None
+        vol = _num(tr.get("data-volume"))  # exact; the cell shows it rounded ("4.5M")
+        if vol is None:
+            tds = tr.find_all("td")
+            vol = _num(tds[14].get_text(strip=True)) if len(tds) > 14 else None
+        high, low = _num(tr.get("data-day-high")), _num(tr.get("data-day-low"))
+        if not (high and low and low <= high):
+            high = low = None
         rows.append(ListingRow(ticker=_ticker(code), name=tr.get("data-name-display") or tr.get("data-name") or code,
-                               volume=int(vol) if vol is not None else None, price=price, change=change, suspended=False))
+                               volume=int(vol) if vol is not None else None, price=price, change=change, suspended=False,
+                               high=high, low=low))
     m = re.search(r"Market Price List \((\d{4}-\d{2}-\d{2})\)", html)
     as_of = dt.date.fromisoformat(m.group(1)) if m else None
     return MarketSnapshot(as_of=as_of, nasi=nasi, nasi_change=nasi_change, market_cap=None, rows=rows)
+
+
+def rokam_pages(html: str) -> dict[str, str]:
+    """Ticker -> that counter's Rokam page (from the price list), for equities only."""
+    soup = BeautifulSoup(html, "lxml")
+    return {_ticker(tr["data-code"]): tr["data-url"] for tr in soup.select("tr[data-code][data-url]")
+            if tr.get("data-is-index") != "1" and tr["data-url"].startswith(URLS["rokam"])}
+
+
+@dataclass
+class DayRange:
+    """One session as Rokam publishes it, which matches the NSE's official daily price list."""
+
+    date: dt.date
+    low: float
+    high: float
+    close: float | None
+    volume: int | None
+    change: float | None = None  # the list's day change; the per-counter history has none
+
+
+def parse_rokam_history(html: str) -> list[DayRange]:
+    """A counter's recent sessions (about 60) from its Rokam page: Trade Date, Day Low, Day High, Close, volume."""
+    soup = BeautifulSoup(html, "lxml")
+    exact = {}  # the chart's data arrays carry exact volumes; the table rounds them
+    labels = re.search(r"const\s+labels\s*=\s*(\[[^\]]*\])", html)
+    volumes = re.search(r"const\s+volumes\s*=\s*(\[[^\]]*\])", html)
+    if labels and volumes:
+        try:
+            ds, vs = json.loads(labels.group(1)), json.loads(volumes.group(1))
+            if len(ds) == len(vs):
+                exact = {d: v for d, v in zip(ds, vs) if isinstance(v, (int, float))}
+        except ValueError:
+            pass
+    for table in soup.find_all("table"):
+        heads = [th.get_text(" ", strip=True) for th in table.find_all("th")]
+        if heads[:4] == ["Trade Date", "Day Low", "Day High", "Close Price"]:
+            break
+    else:
+        return []
+    out = []
+    for tr in table.select("tbody tr"):
+        tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+        if len(tds) < 5 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", tds[0]):
+            continue
+        low, high = _num(tds[1]), _num(tds[2])
+        if not (low and high and low <= high):
+            continue
+        vol = exact.get(tds[0], _num(tds[4]))
+        out.append(DayRange(date=dt.date.fromisoformat(tds[0]), low=low, high=high,
+                            close=_num(tds[3].replace("KES", "")), volume=int(vol) if vol is not None else None))
+    out.sort(key=lambda r: r.date)
+    return out
 
 
 PARSERS = {"mansa": parse_mansa, "africanfinancials": parse_africanfinancials, "rokam": parse_rokam}

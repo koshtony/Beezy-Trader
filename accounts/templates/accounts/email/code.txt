@@ -1,0 +1,10 @@
+{% autoescape off %}Hello{% if name %} {{ name }}{% endif %},
+
+{% if purpose == "activate" %}Your code to activate your Beezy Markets account is:{% else %}Your code to reset your Beezy Markets password is:{% endif %}
+
+    {{ code }}
+
+It works for {{ minutes }} minutes. If you didn't ask for it, ignore this email: nothing changes without the code.
+
+Beezy Markets · {{ site }}
+{% endautoescape %}

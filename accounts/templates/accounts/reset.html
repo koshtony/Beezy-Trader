@@ -1,0 +1,16 @@
+{% extends "market/base.html" %}
+{% block title %}Choose a new password · Beezy Markets{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="banner">Choose a new password</h1>
+  <p class="standfirst">If <b>{{ email }}</b> has an account, a 6-digit code is on its way. It works for 15 minutes.</p>
+  <form method="post" class="auth-card card" novalidate>{% csrf_token %}
+    {% include "accounts/partials/form_errors.html" %}
+    {% include "accounts/partials/field.html" with f=form.code %}
+    {% include "accounts/partials/field.html" with f=form.password %}
+    {% include "accounts/partials/field.html" with f=form.password2 %}
+    <button class="btn btn-accent" type="submit">Save new password</button>
+  </form>
+  <p class="auth-aside"><a class="linkish" href="{% url 'forgot' %}">Send a new code</a></p>
+</section>
+{% endblock %}

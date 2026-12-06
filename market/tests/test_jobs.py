@@ -240,6 +240,23 @@ class AnalysisJobTests(TestCase):
         self.assertIn("top5", pipeline.daily_refresh())
         self.assertEqual(RecommendationRun.objects.count(), runs + 1)
 
+    @mock.patch("market.services.macro.update", return_value="macro ok")
+    @mock.patch.object(ingest, "update_fundamentals")
+    @mock.patch.object(ingest, "update_news", return_value=0)
+    @mock.patch.object(ingest, "update_daily_prices", return_value=0)
+    def test_refresh_verifies_recent_sessions_weekly(self, prices_, news_, funds, macro_update):
+        def verify():
+            JobLog.objects.create(job="verify", status=JobLog.OK)
+            return 120, 2
+
+        with mock.patch.object(ingest, "verify_recent", side_effect=verify) as v:
+            first = pipeline.daily_refresh()
+            second = pipeline.daily_refresh()
+        v.assert_called_once()  # not again within the week
+        self.assertIn("2 late closes corrected", first)
+        self.assertIn("top5", first)  # corrected closes re-run the analysis
+        self.assertNotIn("late closes", second)
+
     def test_prune(self):
         now = timezone.now()
         keep_last = None

@@ -1,0 +1,5 @@
+{% if me %}<form class="scope-switch" method="post" action="{% url 'scope' %}" aria-label="Which stocks to show">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button type="submit" name="show" value="mine" class="tab{% if me.mine %} on{% endif %}"{% if not me.count %} disabled title="Follow a stock first"{% endif %}>★ My stocks{% if me.count %} · {{ me.count }}{% endif %}</button>
+  <button type="submit" name="show" value="all" class="tab{% if not me.mine %} on{% endif %}">All stocks</button>
+</form>{% endif %}

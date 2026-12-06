@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from django.contrib.admin.views.decorators import staff_member_required
 from django.db import connection
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import render
@@ -26,10 +27,17 @@ PUBLIC_FILES = {
 
 @require_GET
 def dashboard(request):
+    from accounts.services import portfolios, view_scope
+
+    followed, mine = view_scope(request)
+    rows = [r for r in queries.stock_rows(sort="market_cap") if not r["suspended"]]
+    my_rows = [r for r in rows if r["ticker"] in followed]
     ctx = {
         "summary": queries.market_summary(),
         "recs": queries.recommendations(),
-        "tape": [r for r in queries.stock_rows(sort="market_cap") if not r["suspended"]][:40],
+        "tape": my_rows if mine else rows[:40],
+        "my_rows": sorted(my_rows, key=lambda r: r["ticker"]),
+        "my_portfolios": portfolios(request.user),
         "status": queries.job_status(),
         "nav": "dashboard",
     }
@@ -38,11 +46,15 @@ def dashboard(request):
 
 @require_GET
 def screener(request):
+    from accounts.services import view_scope
+
     sort = request.GET.get("sort", "risk_adjusted")
+    followed, mine = view_scope(request)
+    rows = queries.stock_rows(sort=sort)
     ctx = {
         "summary": queries.market_summary(),
         "sectors": queries.sectors(),
-        "rows": queries.stock_rows(sort=sort),
+        "rows": [r for r in rows if r["ticker"] in followed] if mine else rows,
         "nav": "screener",
     }
     return render(request, "market/screener.html", ctx)
@@ -50,6 +62,8 @@ def screener(request):
 
 @require_GET
 def stock(request, ticker: str):
+    from accounts.services import view_scope
+
     d = queries.stock_detail(ticker)
     if d is None:
         raise Http404("Unknown ticker")
@@ -84,6 +98,7 @@ def stock(request, ticker: str):
         "pillars": (d["scores"] or {}).get("pillars", {}),
         "news_agg": (d["scores"] or {}).get("news", {}),
         "non_equity": d["ticker"] in catalog.NON_EQUITY,
+        "followed": d["ticker"] in view_scope(request)[0],
         "nav": "stock",
     }
     return render(request, "market/stock.html", ctx)
@@ -173,3 +188,33 @@ def healthz(request):
     except Exception:
         return HttpResponse("database unavailable", status=503, content_type="text/plain")
     return HttpResponse("ok", content_type="text/plain")
+
+
+STATS_RANGES = (7, 30, 90, 365)
+
+
+@never_cache
+@staff_member_required
+@require_GET
+def stats_page(request):
+    """Visitor counts (staff only; sign in through /admin/)."""
+    from . import visits
+
+    try:
+        days = int(request.GET.get("days", 30))
+    except ValueError:
+        days = 30
+    days = days if days in STATS_RANGES else 30
+    s = visits.summary(days)
+    top = max([p["views"] for p in s["pages"]] + [1])
+    top_ref = max([r["visits"] for r in s["referrers"]] + [s["direct"], 1])
+    chart = {"dates": [d["date"].isoformat() for d in s["series"]],
+             "visitors": [d["visitors"] for d in s["series"]], "views": [d["views"] for d in s["series"]]}
+    return render(request, "market/stats.html", {
+        "s": s, "ranges": STATS_RANGES, "chart": chart, "nav": "stats",
+        "pages": [dict(p, width=round(100 * p["views"] / top)) for p in s["pages"]],
+        "referrers": [dict(r, width=round(100 * r["visits"] / top_ref)) for r in s["referrers"]],
+        "direct_width": round(100 * s["direct"] / top_ref),
+        "per_visit": s["views"] / s["visits"] if s["visits"] else None,
+        "series_desc": list(reversed(s["series"])),
+    })

@@ -61,6 +61,8 @@
           <button type="button" data-theme-set="light">Light</button>
         </div>
         <a class="api-link" href="/api/docs" target="_blank" rel="noopener" title="API documentation">API</a>
+        {% if me %}<a class="account-link" href="{% url 'account' %}" title="Your account">★ {{ me.name }}</a>
+        {% else %}<a class="account-link" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Sign in</a>{% endif %}
       </div>
     </div>
   </header>
@@ -68,6 +70,7 @@
   {% block tape %}{% endblock %}
 
   <div id="status" class="statusbar" hx-get="/api/ui/status" hx-trigger="load" hx-swap="outerHTML"></div>
+  {% if messages %}<div class="flash" role="status">{% for m in messages %}<p class="flash-item {{ m.tags }}">{{ m }}</p>{% endfor %}</div>{% endif %}
 
   <main class="page">
     {% block content %}{% endblock %}
@@ -76,7 +79,8 @@
   <footer class="colophon">
     <p><strong>Not investment advice.</strong> Data: AFX · Mansa Markets · African Financials · Rokam · stockanalysis.com · CBK · EIA · Google News ·
       <a class="linkish" href="{% url 'data' %}?tab=glossary">Glossary</a> ·
-      <button type="button" class="linkish" data-open-disclaimer>Disclaimer</button></p>
+      <button type="button" class="linkish" data-open-disclaimer>Disclaimer</button>{% if request.user.is_staff %} ·
+      <a class="linkish" href="{% url 'stats' %}">Visitors</a>{% endif %}</p>
     <p class="credits">© {% now "Y" %} Beezy Markets · Created by <strong>KoshTech Kenya</strong></p>
   </footer>
 

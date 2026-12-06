@@ -1,0 +1,14 @@
+{% load beezy %}<div class="tiles">
+  <div class="tile"><div class="label">Invested</div><div class="value">KES {{ v.p.amount|num:0 }}</div></div>
+  <div class="tile"><div class="label">Worth now{% if v.as_of %} · {{ v.as_of|date:"j M" }}{% endif %}</div><div class="value">KES {{ v.value|num:0 }}</div>
+    <div class="sub {{ v.gain|tone }}">{{ v.gain|signed:0 }} ({{ v.gain_pct|pct }})</div></div>
+  <div class="tile"><div class="label">Expected at the end</div><div class="value">KES {{ v.p.expected.median|num:0 }}</div>
+    <div class="sub">range KES {{ v.p.expected.p5|num:0 }} – {{ v.p.expected.p95|num:0 }}</div></div>
+</div>
+<div class="scroll-x"><table class="ledger compact">
+  <thead><tr><th>Counter</th><th class="n">Shares</th><th class="n">Bought at</th><th class="n">Price now</th><th class="n">Change</th><th class="n">Gain (KES)</th></tr></thead>
+  <tbody>{% for h in v.rows %}<tr><td><a href="{% url 'stock' h.ticker %}"><b>{{ h.ticker }}</b></a></td><td class="n">{{ h.shares|num:0 }}</td>
+    <td class="n">{{ h.price|num }}</td><td class="n">{{ h.price_now|num }}</td><td class="n {{ h.change|tone }}">{{ h.change|spctv }}</td>
+    <td class="n {{ h.gain|tone }}">{{ h.gain|signed:0 }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="note">Market value at the latest closes, before selling costs{% if v.p.cash_left %}, plus KES {{ v.p.cash_left|num:0 }} left uninvested{% endif %}.</p>

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from market import views
 from market.api import api
@@ -14,6 +14,8 @@ urlpatterns = [
     path("data/", views.data_page, name="data"),
     path("news/", views.news_page, name="news"),
     path("method/", views.method, name="method"),
+    path("stats/", views.stats_page, name="stats"),
+    path("account/", include("accounts.urls")),
     path("api/", api.urls),
     path("admin/", admin.site.urls),
     path("healthz", views.healthz, name="healthz"),

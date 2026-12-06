@@ -1,0 +1,1 @@
+{% if error %}<p class="field-error">{{ error }}</p>{% else %}<p class="note saved-note">★ Saved as “{{ saved.name }}”. Follow it on your <a class="linkish" href="{% url 'account' %}#portfolios">account page</a> and the dashboard.</p>{% endif %}

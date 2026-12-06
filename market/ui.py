@@ -32,14 +32,24 @@ def movers(request: HttpRequest, kind: str = "gainers"):
 
 
 @router.get("/news", response=None, include_in_schema=False)
-def news(request: HttpRequest, label: str = "", ticker: str = "", limit: int = 25):
-    items = queries.news(ticker or None, label, min(limit, 100))
+def news(request: HttpRequest, label: str = "", ticker: str = "", limit: int = 25, scope: str = ""):
+    from accounts.services import view_scope
+
+    followed, _ = view_scope(request)
+    only = followed if scope == "mine" and followed else None  # someone's followed stocks
+    items = queries.news(ticker or None, label, min(limit, 100), tickers=only)
     return _html("news.html", {"items": items, "label": label, "ticker": ticker}, request)
 
 
 @router.get("/screener", response=None, include_in_schema=False)
-def screener(request: HttpRequest, sector: str = "", q: str = "", sort: str = "risk_adjusted", order: str = "desc"):
+def screener(request: HttpRequest, sector: str = "", q: str = "", sort: str = "risk_adjusted", order: str = "desc",
+             scope: str = ""):
+    from accounts.services import view_scope
+
     rows = queries.stock_rows(sector=sector, q=q.strip(), sort=sort, desc=order != "asc")
+    followed, _ = view_scope(request)
+    if scope == "mine" and followed:
+        rows = [r for r in rows if r["ticker"] in followed]
     return _html("screener_rows.html", {"rows": rows}, request)
 
 

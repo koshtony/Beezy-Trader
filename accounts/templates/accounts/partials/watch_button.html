@@ -1,0 +1,5 @@
+<form class="watch-form" method="post" action="{% url 'watch' ticker %}" hx-post="{% url 'watch' ticker %}" hx-swap="outerHTML">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">{% if compact %}<input type="hidden" name="compact" value="1">{% endif %}
+  <button type="submit" class="watch-btn{% if on %} on{% endif %}{% if compact %} compact{% endif %}" aria-pressed="{% if on %}true{% else %}false{% endif %}"
+    title="{% if on %}Stop following {{ ticker }}{% else %}Follow {{ ticker }}{% endif %}">{% if on %}★{% else %}☆{% endif %}{% if not compact %} {% if on %}Following{% else %}Follow{% endif %}{% else %}<span class="sr">{% if on %}Stop following{% else %}Follow{% endif %} {{ ticker }}</span>{% endif %}</button>
+</form>

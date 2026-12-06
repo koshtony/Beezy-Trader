@@ -38,10 +38,39 @@
     </dl>
   </div>
   <div class="lede">
-    <h1 class="banner">Five to Buy Now</h1>
+    <h1 class="banner">Top 5 Picks</h1>
     <p class="standfirst">Value, quality, dividends, projections and news — adjusted for risk.</p>
   </div>
 </section>
+
+{% if me %}
+<section class="card" aria-labelledby="mine-head">
+  <div class="mine-head"><h2 class="section-head" id="mine-head">Your stocks</h2>{% include "accounts/partials/scope.html" %}</div>
+  {% if my_rows %}
+  <div class="scroll-x"><table class="ledger compact">
+    <thead><tr><th>Counter</th><th class="n">Price</th><th class="n">Day</th><th class="n">1M proj.</th><th class="n">1Y proj.</th><th class="n">News</th><th class="n">Score</th><th class="n">Risk</th><th></th></tr></thead>
+    <tbody>{% for r in my_rows %}
+      <tr><td><a href="{% url 'stock' r.ticker %}"><b>{{ r.ticker }}</b></a> <span class="muted small">{{ r.name|truncatechars:24 }}</span></td>
+        <td class="n">{{ r.price|num }}</td><td class="n {{ r.change_pct|tone }}">{{ r.change_pct|spctv }}</td>
+        <td class="n {{ r.exp_1m|tone }}">{{ r.exp_1m|pct }}</td><td class="n {{ r.exp_1y|tone }}">{{ r.exp_1y|pct }}</td>
+        <td class="n {{ r.sentiment|tone }}">{{ r.sentiment|num }}</td>
+        <td class="n"><span class="stamp {{ r.composite|score_band }}">{{ r.composite|num:0 }}</span></td>
+        <td class="n"><span class="risk {{ r.risk|risk_band }}">{{ r.risk|num:0 }}</span></td>
+        <td class="n">{% include "accounts/partials/watch_button.html" with ticker=r.ticker on=True compact=True %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <p class="empty">Follow stocks with ☆ on any stock page or in the <a class="linkish" href="{% url 'screener' %}">screener</a>: they'll show here, and pages will open on them.</p>
+  {% endif %}
+  {% if my_portfolios %}
+  <h3 class="mini-head" style="margin-top:16px">Your portfolios</h3>
+  <div class="tiles">{% for v in my_portfolios|slice:":4" %}
+    <a class="tile" href="{% url 'account' %}#portfolios"><div class="label">{{ v.p.name|truncatechars:34 }}</div>
+      <div class="value">KES {{ v.value|num:0 }}</div><div class="sub {{ v.gain|tone }}">{{ v.gain|signed:0 }} ({{ v.gain_pct|pct }}) since {{ v.p.created_at|date:"j M" }}</div></a>
+  {% endfor %}</div>
+  {% endif %}
+</section>
+{% endif %}
 
 {% if recs.top5 %}
 <section class="picks" aria-label="Top five picks">
@@ -51,6 +80,7 @@
       <span class="rank">#{{ forloop.counter }} pick</span>
       <a class="pick-ticker" href="{% url 'stock' p.ticker %}">{{ p.ticker }}</a>
       <span class="pick-name">{{ p.name }}</span>
+      {% if me and p.ticker in me.watch %}<span class="badge" title="You follow this stock">★ following</span>{% endif %}
     </header>
     <div class="pick-price"><span class="kes">KES</span> {{ p.price|num }} <small class="{{ p.change_pct|tone }}">{{ p.change_pct|spctv }}</small></div>
     <dl class="pick-stats">
@@ -98,13 +128,13 @@
 </section>
 
 <section class="card">
-  <h2 class="section-head">Latest news</h2>
+  <h2 class="section-head">Latest news{% if me.mine %} · your stocks{% endif %}</h2>
   <div class="tabs" role="tablist">
-    <button role="tab" class="tab on" hx-get="/api/ui/news?limit=16" hx-target="#wire" data-tabgroup="wire">All</button>
-    <button role="tab" class="tab" hx-get="/api/ui/news?label=positive&limit=16" hx-target="#wire" data-tabgroup="wire">Positive</button>
-    <button role="tab" class="tab" hx-get="/api/ui/news?label=negative&limit=16" hx-target="#wire" data-tabgroup="wire">Negative</button>
+    <button role="tab" class="tab on" hx-get="/api/ui/news?limit=16{% if me.mine %}&scope=mine{% endif %}" hx-target="#wire" data-tabgroup="wire">All</button>
+    <button role="tab" class="tab" hx-get="/api/ui/news?label=positive&limit=16{% if me.mine %}&scope=mine{% endif %}" hx-target="#wire" data-tabgroup="wire">Positive</button>
+    <button role="tab" class="tab" hx-get="/api/ui/news?label=negative&limit=16{% if me.mine %}&scope=mine{% endif %}" hx-target="#wire" data-tabgroup="wire">Negative</button>
   </div>
-  <div id="wire" hx-get="/api/ui/news?limit=16" hx-trigger="load"><p class="loading">Loading…</p></div>
+  <div id="wire" hx-get="/api/ui/news?limit=16{% if me.mine %}&scope=mine{% endif %}" hx-trigger="load"><p class="loading">Loading…</p></div>
 </section>
 {% endblock %}
 

@@ -2,9 +2,11 @@
 {% block title %}Stock Screener · Beezy Markets{% endblock %}
 {% block content %}
 <h1 class="banner">Stock screener</h1>
-<p class="standfirst">Click a column to sort.</p>
+<div class="scope-bar"><p class="standfirst" style="margin:0">Click a column to sort.{% if me.mine %} Showing the {{ me.count }} stock{{ me.count|pluralize }} you follow.{% endif %}</p>
+  {% include "accounts/partials/scope.html" %}</div>
 
 <form class="filters" hx-get="/api/ui/screener" hx-target="#screener-body" hx-trigger="input changed delay:250ms from:#q, change from:#sector">
+  <input type="hidden" name="scope" value="{% if me.mine %}mine{% else %}all{% endif %}">
   <label>Search <input id="q" name="q" type="search" placeholder="Ticker or name" autocomplete="off"></label>
   <label>Sector
     <select id="sector" name="sector">
@@ -18,6 +20,7 @@
 <div class="scroll-x screener-wrap">
 <table class="ledger screener sortable" id="screener">
   <thead><tr>
+    {% if me %}<th><span class="sr">Follow</span></th>{% endif %}
     <th data-sort="text">Counter</th>
     <th data-sort="text">Sector</th>
     <th class="n" data-sort="num">Price</th>

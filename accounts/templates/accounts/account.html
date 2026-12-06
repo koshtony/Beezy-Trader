@@ -1,0 +1,73 @@
+{% extends "market/base.html" %}{% load static beezy %}
+{% block title %}Your account · Beezy Markets{% endblock %}
+{% block head %}<script src="{% static 'accounts/passkeys.js' %}" defer></script>{% endblock %}
+{% block content %}
+<h1 class="banner">Your account</h1>
+<p class="standfirst">Signed in as <b>{{ user.email }}</b>.</p>
+
+<section class="card" id="stocks">
+  <div class="note-head"><h2 class="section-head">Stocks you follow · {{ rows|length }}</h2>
+    {% include "accounts/partials/scope.html" %}</div>
+  {% if rows %}
+  <div class="scroll-x"><table class="ledger compact">
+    <thead><tr><th>Counter</th><th class="n">Price</th><th class="n">Day</th><th class="n">1Y proj.</th><th class="n">Score</th><th class="n">Risk</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td><a href="{% url 'stock' r.ticker %}"><b>{{ r.ticker }}</b></a> <span class="muted small">{{ r.name|truncatechars:28 }}</span></td>
+        <td class="n">{{ r.price|num }}</td><td class="n {{ r.change_pct|tone }}">{{ r.change_pct|spctv }}</td>
+        <td class="n {{ r.exp_1y|tone }}">{{ r.exp_1y|pct }}</td>
+        <td class="n"><span class="stamp {{ r.composite|score_band }}">{{ r.composite|num:0 }}</span></td>
+        <td class="n"><span class="risk {{ r.risk|risk_band }}">{{ r.risk|num:0 }}</span></td>
+        <td class="n">{% include "accounts/partials/watch_button.html" with ticker=r.ticker on=True compact=True %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <p class="empty">You don't follow any stocks yet. Open a stock, or the <a class="linkish" href="{% url 'screener' %}">screener</a>, and tap ☆ Follow.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="portfolios">
+  <h2 class="section-head">Your portfolios · {{ portfolios|length }}</h2>
+  {% for v in portfolios %}
+  <article class="saved-portfolio">
+    <header class="note-head">
+      <div><b>{{ v.p.name }}</b> <span class="muted small">{{ v.p.profile_label }} · {{ v.p.horizon_label }} · built {{ v.p.created_at|date:"j M Y" }} with prices of {{ v.p.as_of|date:"j M Y"|default:"—" }}</span></div>
+      <form method="post" action="{% url 'portfolio-delete' v.p.pk %}">{% csrf_token %}<button class="linkish small" type="submit">Delete</button></form>
+    </header>
+    {% include "accounts/partials/portfolio_value.html" %}
+  </article>
+  {% empty %}
+  <p class="empty">No saved portfolios. Build one in the <a class="linkish" href="{% url 'calculator' %}">calculator</a> and press “Save this portfolio”.</p>
+  {% endfor %}
+</section>
+
+<section class="card" id="passkeys">
+  <h2 class="section-head">Passkeys</h2>
+  <p class="note">Sign in with your fingerprint, face or phone screen lock instead of a password. The passkey stays on your device;
+    this site keeps only its public key.</p>
+  {% if passkeys %}
+  <table class="ledger compact"><tbody>{% for k in passkeys %}
+    <tr><td><b>{{ k.name }}</b><div class="sub">Added {{ k.created_at|date:"j M Y" }}{% if k.last_used_at %} · last used {{ k.last_used_at|date:"j M Y" }}{% endif %}</div></td>
+      <td class="n"><form method="post" action="{% url 'passkey-delete' k.pk %}">{% csrf_token %}<button class="linkish small" type="submit">Remove</button></form></td></tr>
+  {% endfor %}</tbody></table>
+  {% endif %}
+  <div class="passkey-add">
+    <label class="field" for="passkey-name">Name this passkey<input id="passkey-name" maxlength="60" placeholder="e.g. My phone"></label>
+    <button class="btn btn-accent" type="button" data-passkey-register>Add a passkey</button>
+  </div>
+  <p class="note" data-passkey-msg role="status" aria-live="polite"></p>
+</section>
+
+<section class="card">
+  <h2 class="section-head">Sign out</h2>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn" type="submit">Sign out</button></form>
+</section>
+
+<section class="card" id="delete">
+  <h2 class="section-head">Delete account</h2>
+  <p class="note">Deletes your account, the stocks you follow, your saved portfolios and your passkeys. This can't be undone.</p>
+  <form method="post" action="{% url 'delete-account' %}" class="passkey-add">{% csrf_token %}
+    {% include "accounts/partials/field.html" with f=delete_form.password %}
+    <button class="btn" type="submit">Delete my account</button>
+  </form>
+</section>
+{% endblock %}

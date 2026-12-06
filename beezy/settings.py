@@ -40,11 +40,14 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    "anymail",
     "market",
+    "accounts",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "market.visits.VisitMiddleware",  # outside ConditionalGet, so it sees 304s too
     "django.middleware.gzip.GZipMiddleware",
     "django.middleware.http.ConditionalGetMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -71,6 +74,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "market.context_processors.asset_version",
+                "accounts.context_processors.personal",
             ],
         },
     },
@@ -109,6 +113,43 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# --- Accounts: sign-in, activation codes by email, passkeys -------------------------------------------
+LOGIN_URL = "/account/login/"
+LOGIN_REDIRECT_URL = "/"
+# Activation codes go out by email. Railway allows SMTP only on its Pro plan, so an HTTP email API (Resend or
+# Brevo, both with free tiers) is the usual choice; SMTP works where the host allows it. With none of these set,
+# emails are printed to the console (development) and sign-ups are closed in production.
+DEFAULT_FROM_EMAIL = os.environ.get("BEEZY_EMAIL_FROM", "Beezy Markets <no-reply@localhost>")
+ANYMAIL = {}
+if os.environ.get("RESEND_API_KEY"):
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+    ANYMAIL["RESEND_API_KEY"] = os.environ["RESEND_API_KEY"]
+elif os.environ.get("BREVO_API_KEY"):
+    EMAIL_BACKEND = "anymail.backends.brevo.EmailBackend"
+    ANYMAIL["BREVO_API_KEY"] = os.environ["BREVO_API_KEY"]
+elif os.environ.get("BEEZY_EMAIL") and os.environ.get("BEEZY_EMAIL_PASSWORD"):
+    # A Gmail address with a Google app password (Google shows it in groups of four; the spaces are dropped).
+    # Gmail sends only as that address, so it is also the sender unless BEEZY_EMAIL_FROM is set.
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.environ["BEEZY_EMAIL"].strip()
+    EMAIL_HOST_PASSWORD = "".join(os.environ["BEEZY_EMAIL_PASSWORD"].split())
+    EMAIL_USE_TLS = True
+    EMAIL_TIMEOUT = 20
+    DEFAULT_FROM_EMAIL = os.environ.get("BEEZY_EMAIL_FROM", f"Beezy Markets <{EMAIL_HOST_USER}>")
+elif os.environ.get("EMAIL_HOST"):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ["EMAIL_HOST"]
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+    EMAIL_TIMEOUT = 20
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_READY = DEBUG or EMAIL_BACKEND != "django.core.mail.backends.console.EmailBackend"
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Africa/Nairobi"
 USE_I18N = True
@@ -137,6 +178,7 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
     "loggers": {
         "market": {"handlers": ["console"], "level": os.environ.get("BEEZY_LOG_LEVEL", "INFO"), "propagate": False},
+        "accounts": {"handlers": ["console"], "level": os.environ.get("BEEZY_LOG_LEVEL", "INFO"), "propagate": False},
         # 500s reach the platform logs in production too (4xx from bots would only be noise).
         "django": {"handlers": ["console"], "level": "ERROR", "propagate": False},
         "gunicorn.error": {"handlers": ["console"], "level": "INFO", "propagate": False},
@@ -172,7 +214,7 @@ BEEZY = {
     "NEWS_LOOKBACK_DAYS": 60,
     "USER_AGENT": "BeezyMarkets/1.0 (personal NSE research tool; low-frequency)",
     # Daily price list sources, tried in this order (see market/services/prices.py).
-    "PRICE_SOURCES": os.environ.get("BEEZY_PRICE_SOURCES", "afx,mansa,africanfinancials,rokam"),
+    "PRICE_SOURCES": os.environ.get("BEEZY_PRICE_SOURCES", "rokam,africanfinancials,afx,mansa"),
     "HTTP_TIMEOUT": 30,
     # Liquidity floor for recommendations: average daily turnover (KES) over 30 sessions.
     "MIN_AVG_TURNOVER": 500_000,

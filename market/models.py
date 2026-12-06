@@ -39,12 +39,18 @@ class Stock(models.Model):
 
 
 class PriceBar(models.Model):
-    """One end-of-day close for a stock."""
+    """One trading session for a stock: the close, plus the day's range and volume where a source publishes them.
+
+    No NSE source publishes an opening price, and the AFX history is closes only; datasets leave
+    whatever was not recorded blank (market/ohlc.py).
+    """
 
     stock = models.ForeignKey(Stock, on_delete=models.CASCADE, related_name="prices")
     date = models.DateField()
     close = models.FloatField()
-    volume = models.BigIntegerField(null=True, blank=True)
+    high = models.FloatField(null=True, blank=True)  # day's high, as published (None = not recorded)
+    low = models.FloatField(null=True, blank=True)
+    volume = models.BigIntegerField(null=True, blank=True)  # None = not recorded
     change = models.FloatField(null=True, blank=True)
     source = models.CharField(max_length=16, default="afx")
 
@@ -211,3 +217,48 @@ class MacroPoint(models.Model):
 
     def __str__(self):
         return f"{self.series} {self.date} {self.value}"
+
+
+# ---------------------------------------------------------------- visitor counts (market/visits.py)
+class VisitorDay(models.Model):
+    """One visitor on one day, counted without cookies.
+
+    `visitor` is a hash of the IP address and browser with a random salt that is deleted the next day,
+    so no IP address is stored and nobody can be followed from one day to the next.
+    """
+
+    date = models.DateField()
+    visitor = models.CharField(max_length=16)
+    views = models.PositiveIntegerField(default=0)
+    referrer = models.CharField(max_length=120, blank=True)  # site they arrived from (first page of the day)
+    landing = models.CharField(max_length=200, blank=True)  # first page of the day
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [models.UniqueConstraint(fields=["date", "visitor"], name="uniq_visitor_day")]
+        indexes = [models.Index(fields=["date"])]
+
+    def __str__(self):
+        return f"{self.date} {self.visitor} ({self.views} views)"
+
+
+class PageViewDay(models.Model):
+    """Page views of one page on one day."""
+
+    date = models.DateField()
+    path = models.CharField(max_length=200)
+    views = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [models.UniqueConstraint(fields=["date", "path"], name="uniq_page_day")]
+
+    def __str__(self):
+        return f"{self.date} {self.path} ({self.views})"
+
+
+class VisitSalt(models.Model):
+    """Today's random salt for visitor hashes, shared by every worker; older ones are deleted."""
+
+    date = models.DateField(unique=True)
+    salt = models.CharField(max_length=64)

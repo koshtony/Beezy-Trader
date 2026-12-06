@@ -10,7 +10,7 @@ from django.db.models import Max
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 
-from . import queries
+from . import ohlc, queries
 from .glossary import flat as glossary_rows
 from .models import Fundamentals, MacroPoint, NewsArticle, PriceBar, Projection, Stock, StockAnalytics
 
@@ -47,15 +47,18 @@ def _stocks(p: Params):
 
 
 def _prices(p: Params):
-    qs = PriceBar.objects.select_related(None).order_by("stock__ticker", "date")
+    qs = PriceBar.objects.order_by("stock__ticker", "date")
     if p.ticker:
         qs = qs.filter(stock__ticker=p.ticker)
     if p.start:
         qs = qs.filter(date__gte=p.start)
     if p.end:
         qs = qs.filter(date__lte=p.end)
-    for t, d, c, v, ch in qs.values_list("stock__ticker", "date", "close", "volume", "change").iterator(chunk_size=5000):
-        yield {"ticker": t, "date": d.isoformat(), "close": c, "volume": v, "change": ch}
+    for r in ohlc.rows(qs):
+        yield {k: r[k] for k in PRICE_COLUMNS}
+
+
+PRICE_COLUMNS = ["ticker", *ohlc.COLUMNS, "change"]
 
 
 FUND_FIELDS = [
@@ -202,8 +205,10 @@ def _glossary(p: Params):
 DATASETS: dict[str, Dataset] = {d.key: d for d in [
     Dataset("stocks", "Stocks & key metrics", "Every counter with price, valuation ratios, returns, volatility, projections and scores.",
             _stocks, count=lambda: StockAnalytics.objects.count()),
-    Dataset("prices", "Daily prices", "End-of-day closes (and volume where recorded) for every counter and NASI.",
-            _prices, ["ticker", "start", "end"], count=lambda: PriceBar.objects.count()),
+    Dataset("prices", "Daily prices (OHLCV)", "Date, Open, High, Low, Close and Volume for every counter and NASI, "
+            "as recorded; nothing is estimated. Open is blank (the NSE publishes no opening price). High, Low and "
+            "Volume are blank where no source recorded them, which includes the 10-year history (closes only).",
+            _prices, ["ticker", "start", "end"], count=lambda: PriceBar.objects.count(), columns=PRICE_COLUMNS),
     Dataset("fundamentals", "Fundamentals", "Raw inputs: revenue, profit, equity, debt, cash flow, dividends, EPS history and analyst data.",
             _fundamentals, ["ticker"], count=lambda: Fundamentals.objects.count()),
     Dataset("projections", "Projections", "Latest 1D / 1W / 1M / 1Y projections with 90% ranges, probability of gain and backtest results.",

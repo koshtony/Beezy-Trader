@@ -28,6 +28,17 @@
   <p class="note">Incl. KES {{ s.dividends|num:0 }} dividends{% if r.include_costs %} · {{ r.fee_rate|pctu:1 }} costs each way{% endif %} · KES {{ s.cash_left|num:0 }} uninvested</p>
   {% if r.include_costs and r.calendar_days < 60 %}<div class="callout">Short holds rarely beat the ~4% round-trip trading cost.</div>{% endif %}
   {% if r.extrapolated %}<p class="note">Beyond 12 months: illustrative only.</p>{% endif %}
+  {% if me %}
+  <form class="save-portfolio" hx-post="{% url 'portfolio-save' %}" hx-target="this" hx-swap="outerHTML">{% csrf_token %}
+    <input type="hidden" name="amount" value="{{ r.amount }}"><input type="hidden" name="profile" value="{{ r.profile }}">
+    <input type="hidden" name="horizon" value="{{ r.horizon }}"><input type="hidden" name="unit" value="{{ r.unit }}">
+    <input type="hidden" name="costs" value="{% if r.include_costs %}1{% else %}0{% endif %}">
+    <label class="field" for="pf-name">Name<input id="pf-name" name="name" maxlength="80" placeholder="{{ r.profile_label }} · KES {{ r.amount|num:0 }}"></label>
+    <button class="btn btn-accent" type="submit">★ Save this portfolio</button>
+  </form>
+  {% else %}
+  <p class="note"><a class="linkish" href="{% url 'login' %}?next=/calculator/">Sign in</a> or <a class="linkish" href="{% url 'register' %}">create an account</a> to save this portfolio and see what it's worth each day.</p>
+  {% endif %}
 </section>
 
 <section class="card">

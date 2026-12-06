@@ -92,7 +92,12 @@ class StockDetail(Schema):
 
 
 class PricePoint(Schema):
+    """One session as recorded; None where no source recorded the field (Open: always, the NSE publishes none)."""
+
     date: str
+    open: float | None
+    high: float | None
+    low: float | None
     close: float
     volume: int | None
 

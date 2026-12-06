@@ -1,0 +1,22 @@
+{% extends "market/base.html" %}{% load static %}
+{% block title %}Sign in · Beezy Markets{% endblock %}
+{% block head %}<script src="{% static 'accounts/passkeys.js' %}" defer></script>{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1 class="banner">Sign in</h1>
+  <div class="auth-card card">
+    <button class="btn btn-accent passkey-btn" type="button" data-passkey-login data-next="{{ next }}">Sign in with a passkey</button>
+    <p class="note" data-passkey-msg role="status" aria-live="polite"></p>
+    <div class="or"><span>or with your password</span></div>
+    <form method="post" novalidate class="stack">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% include "accounts/partials/form_errors.html" %}
+      {% include "accounts/partials/field.html" with f=form.email %}
+      {% include "accounts/partials/field.html" with f=form.password %}
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <p class="note"><a class="linkish" href="{% url 'forgot' %}">Forgot your password?</a> ·
+      New here? <a class="linkish" href="{% url 'register' %}">Create an account</a></p>
+  </div>
+</section>
+{% endblock %}

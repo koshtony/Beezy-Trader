@@ -120,7 +120,8 @@ class PipelineApiTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
         self.assertEqual(self.client.get("/stocks/NOPE/").status_code, 404)
         page = self.client.get("/").content.decode()
-        self.assertIn("Five to Buy Now", page)
+        self.assertIn("Top 5 Picks", page)
+        self.assertNotIn("Buy Now", page)
         self.assertIn("High risk · high expected gain", page)
 
     @mock.patch("market.api.pipeline.start_background", return_value=True)
@@ -353,12 +354,35 @@ class DownloadTests(PipelineApiTests):
         rows = self._csv("/api/download/prices?ticker=good&start=2026-01-01&end=")
         self.assertTrue(rows)
         self.assertEqual({r["ticker"] for r in rows}, {"GOOD"})
-        self.assertTrue(all(r["date"] >= "2026-01-01" for r in rows))
+        self.assertTrue(all(r["Date"] >= "2026-01-01" for r in rows))
         neg = self._csv("/api/download/news?label=negative")
         self.assertEqual({r["ticker"] for r in neg}, {"LOSS"})
         self.assertEqual(self.client.get("/api/download/prices?start=yesterday").status_code, 400)
         self.assertEqual(self.client.get("/api/download/prices?ticker=../etc").status_code, 400)
         self.assertEqual(self.client.get("/api/download/secrets").status_code, 422)
+
+    def test_prices_are_ohlcv_as_recorded(self):
+        (d1, c1), (d2, c2) = PriceBar.objects.filter(stock__ticker="GOOD").order_by("date").values_list("date", "close")[598:]
+        PriceBar.objects.filter(stock__ticker="GOOD", date=d2).update(high=c2 * 1.05, low=c2 * 0.95)
+        PriceBar.objects.filter(stock__ticker="GOOD", date=d1).update(volume=None)
+        cols = ["ticker", "Date", "Open", "High", "Low", "Close", "Volume", "change"]
+        first, last = self._csv(f"/api/download/prices?ticker=GOOD&start={d1.isoformat()}")
+        self.assertEqual(list(first), cols)
+        # nothing recorded, nothing filled in: no open (none published), no range, no volume
+        self.assertEqual((first["Open"], first["High"], first["Low"], first["Volume"]), ("", "", "", ""))
+        self.assertAlmostEqual(float(first["Close"]), c1, places=4)
+        self.assertEqual(last["Open"], "")
+        self.assertAlmostEqual(float(last["High"]), c2 * 1.05, places=4)
+        self.assertAlmostEqual(float(last["Low"]), c2 * 0.95, places=4)
+        self.assertEqual(last["Volume"], "2000000")
+        js = self.client.get(f"/api/download/prices?ticker=GOOD&start={d2.isoformat()}&format=json").json()
+        self.assertEqual(list(js[0]), cols)
+        self.assertIsNone(js[0]["Open"])
+        hist = self.client.get("/api/stocks/GOOD/history?days=7").json()
+        self.assertEqual(set(hist[-1]), {"date", "open", "high", "low", "close", "volume"})
+        self.assertEqual((hist[-2]["open"], hist[-2]["high"], hist[-2]["volume"]), (None, None, None))
+        self.assertAlmostEqual(hist[-1]["high"], c2 * 1.05, places=4)
+        self.assertEqual(self._csv("/api/download/prices?ticker=GOOD&start=2099-01-01"), [])
 
     def test_csv_formula_injection_is_neutralised(self):
         st = Stock.objects.get(ticker="GOOD")

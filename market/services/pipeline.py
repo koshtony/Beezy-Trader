@@ -331,6 +331,16 @@ def _daily_refresh(news: bool, force_fundamentals: bool, full_news: bool | None)
         ingest.backfill_history(only_missing=True)
         parts.append(f"backfilled {missing} new listings")
         changed = True
+    week_ago = timezone.now() - dt.timedelta(days=7)
+    if not prices.is_down("rokam") and not JobLog.objects.filter(job="verify", status=JobLog.OK,
+                                                                   started_at__gte=week_ago).exists():
+        try:  # weekly: official ranges, and corrects any close a fallback source recorded late
+            checked, corrected = ingest.verify_recent()
+            parts.append(f"{corrected} late closes corrected" if corrected else f"{checked} recent sessions verified")
+            changed |= corrected > 0
+        except Exception as exc:
+            log.warning("weekly verification failed: %s", exc)
+            parts.append("verification failed")
     stale = timezone.now() - dt.timedelta(days=7)
     if force_fundamentals or not Fundamentals.objects.filter(fetched_at__gte=stale).exists():
         parts.append(f"fundamentals {ingest.update_fundamentals()}")

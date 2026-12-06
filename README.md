@@ -3,9 +3,15 @@
 **Beezy Markets** is a Django + Django Ninja stock analysis app for the **Nairobi Securities Exchange**. It does the following:
 
 * scrapes **daily closing prices** and keeps about **10 years of history** per stock in the database.
-  Prices come from the first of four independent sources that works: afx.kwayisi.org, Mansa Markets,
-  African Financials or Rokam. Each price list is checked before it is stored: enough counters, a
-  recent date, and prices in line with recent closes.
+  Prices come from the first of four independent sources that works: Rokam, African Financials,
+  afx.kwayisi.org or Mansa Markets. Rokam and African Financials match the NSE's official daily price
+  list; AFX often records a thinly traded counter's previous price under the new date (a day late), so
+  it is only a fallback, and a weekly check corrects any late close against Rokam. Each price list is
+  checked before it is stored: enough counters, a recent date, and prices in line with recent closes.
+  Day highs, lows and exact volumes come from Rokam whichever source supplied the closes.
+* serves price data as **Date, Open, High, Low, Close, Volume** (downloads, API, bundled history), as
+  recorded: nothing is estimated. Open is blank (the NSE publishes no opening price); High, Low and
+  Volume are blank where no source recorded them, which includes the 10-year history (closes only).
 * scrapes **fundamentals** and computes the key investor metrics with the live price:
   P/E, PEG, P/B, P/S, EPS (and its trend), ROE, free cash flow, gross margin, debt-to-equity,
   dividend yield and payout/cover. Each metric gets a good/fair/poor verdict against the stock's sector.
@@ -14,7 +20,7 @@
   with a 90% range and a walk-forward backtest.
 * pulls the **latest headlines** for every stock and labels them **positive (green)** or **negative (red)**
 * tracks **volatility, drawdown, beta, RSI, gainers/losers/most active**
-* combines all of it into **Five to Buy Now**, plus a **high risk · high gain** list and a
+* combines all of it into the **Top 5 Picks**, plus a **high risk · high gain** list and a
   **low risk · steady return** list
 * includes a **portfolio calculator**. Enter an amount and a holding period in days, weeks, months or
   years, then pick **Low risk**, **Steady** or **High risk**. It builds the portfolio, buys whole
@@ -79,8 +85,9 @@ see the app sooner, run `python manage.py bootstrap --no-history`, then
 | Command | What it does |
 |---|---|
 | `scrape_prices` | Today's NSE price list (one request, from the first source that works) |
-| `export_history` | Write all stocks and daily closes to `market/data/` (0.5 MB). Commit it: a new server imports it instead of downloading history |
+| `export_history` | Write all stocks and daily OHLCV bars to `market/data/` (0.6 MB). Commit it: a new server imports it instead of downloading history |
 | `backfill_history [TICKERS…] [--missing]` | ~10 years of daily closes per stock, plus the NASI index |
+| `verify_recent [TICKERS…]` | Checks the last ~60 sessions against Rokam (the NSE's official values): stores day highs, lows and exact volumes and corrects late closes. One request per counter, ~2 minutes; the refresh runs it weekly |
 | `scrape_fundamentals [TICKERS…]` | Statistics and EPS history from stockanalysis.com |
 | `scrape_news [TICKERS…] [--quick] [--rescore]` | Google News headlines with sentiment labels (`--quick`: combined queries over recent days; `--rescore` relabels stored headlines) |
 | `analyze [--backtest]` | Recomputes metrics, projections, scores and picks (`--backtest` recomputes today's backtests too) |
@@ -99,8 +106,10 @@ NSE trading hours are 09:30–15:00, so the three runs fetch the previous close,
 What a routine run costs:
 
 * **Prices**: one request to the first source that works, in the order set by `BEEZY_PRICE_SOURCES`
-  (default `afx,mansa,africanfinancials,rokam`). A source that fails is tried last for the next six
+  (default `rokam,africanfinancials,afx,mansa`). A source that fails is tried last for the next six
   hours. If the source has no index value, NASI comes from Rokam, at most a day behind.
+* **Weekly check**: the last ~60 sessions are compared with Rokam (one request per counter, about two
+  minutes) and any close a fallback source recorded late is corrected.
 * **Macro data**: about nine requests, once a day (Central Bank of Kenya and EIA). If a source fails,
   the others still update and the price refresh carries on.
 * **News**: about 20 requests and 30 s. Busy names get their own query; quiet ones share combined
@@ -135,7 +144,7 @@ Interactive docs are at **`/api/docs`**. JSON endpoints:
 | `GET /api/market/summary` | NASI, breadth, data freshness |
 | `GET /api/stocks?sector=&q=&sort=&order=` | All stocks with metrics and scores |
 | `GET /api/stocks/{ticker}` | Metrics, verdicts, technicals, scores, projections, reasons and warnings |
-| `GET /api/stocks/{ticker}/history?days=` | Daily closes |
+| `GET /api/stocks/{ticker}/history?days=` | Daily bars: date, open, high, low, close, volume (null where not recorded) |
 | `GET /api/stocks/{ticker}/projections` | 1D / 1W / 1M / 1Y projections with ranges and backtests |
 | `GET /api/stocks/{ticker}/chart` | Plot-ready series (closes, SMA50/200, projection fan, EPS) |
 | `GET /api/stocks/{ticker}/news?label=` · `GET /api/news?label=` | Headlines (positive/negative/neutral) |
@@ -228,6 +237,22 @@ down runs as soon as it is back.
 * API docs are hidden (`BEEZY_API_DOCS=1` shows them).
 * The refresh endpoints need staff login or `BEEZY_API_KEY`.
 * Rate limits see the real client IP behind Railway's proxy.
+
+**Accounts** (`/account/`): anyone can sign up with an email address and password; the account becomes active once
+they enter the 6-digit code emailed to them (valid 15 minutes, 5 tries, a new code at most once a minute). They can then
+add **passkeys** (fingerprint, face or phone screen lock) on the account page and sign in with them instead of a password;
+forgotten passwords are reset with an emailed code too. Signed in, people **follow stocks** (☆ on stock pages, the screener
+and the account page), and the dashboard, screener and news open on those stocks, with a "My stocks / All stocks" switch.
+Portfolios built in the calculator can be **saved** and are valued at the latest closes on the account page and the
+dashboard. Email needs one of `RESEND_API_KEY`, `BREVO_API_KEY`, a Gmail address with an app password (`BEEZY_EMAIL`,
+`BEEZY_EMAIL_PASSWORD`) or the `EMAIL_*` SMTP settings (Gmail and SMTP need Railway's Pro plan); without them, emails print to the console in development and sign-ups are closed in production.
+Passkeys are tied to the domain people use: in development open `http://localhost:8000` (not `127.0.0.1`).
+
+**Visitor counts** are at `/stats/` (staff only: create a login once with `python manage.py createsuperuser`,
+then sign in at `/admin/`; a "Visitors" link appears in the footer). Page views of the site's pages are counted
+without cookies; bots, link previews, prefetches, API calls and staff aren't counted. No IP address is stored:
+each visitor is a hash of IP and browser with a random salt that is deleted the next day, so "visits" over a
+period are daily visitors added up. Totals, a day-by-day chart, top pages and referring sites for 7 to 365 days.
 
 **Your local database never reaches production.** `.gitignore`, `.railwayignore` and `.dockerignore`
 all exclude `*.sqlite3`. The image reads only `/data/db.sqlite3` on the volume. Deploys change the
