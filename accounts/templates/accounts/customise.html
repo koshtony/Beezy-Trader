@@ -1,0 +1,74 @@
+{% extends "market/base.html" %}{% load beezy %}
+{% block title %}My stocks · Beezy Markets{% endblock %}
+{% block content %}
+<h1 class="banner">My stocks</h1>
+<p class="standfirst">Tick the stocks you're interested in. The dashboard, screener, news, calculator, Macro, Labs and Data pages then
+  open on them; “All stocks” at the top of a page shows the whole market, where ☆ Follow adds more.</p>
+
+<form method="post" id="pick-form" class="customise">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="pick-bar">
+    <label class="field pick-search" for="pick-q">Search<input id="pick-q" type="search" placeholder="Ticker, name or sector" autocomplete="off"></label>
+    <div class="pick-presets" role="group" aria-label="Quick picks">
+      {% for label, tickers in presets.items %}<button type="button" class="btn" data-preset="{{ tickers|join:' ' }}">+ {{ label }}</button>{% endfor %}
+      <button type="button" class="btn" data-clear>Clear all</button>
+    </div>
+    <div class="pick-save">
+      <span class="pick-count" aria-live="polite"><b data-count>{{ count }}</b> selected</span>
+      <button class="btn btn-accent" type="submit">Save my stocks</button>
+    </div>
+  </div>
+
+  {% for sector, items in groups %}
+  <fieldset class="card pick-sector" data-sector>
+    <legend class="sr">{{ sector }}</legend>
+    <div class="mine-head"><h2 class="section-head">{{ sector }} · {{ items|length }}</h2>
+      <span class="small"><button type="button" class="linkish" data-all>Select all</button> · <button type="button" class="linkish" data-none>None</button></span></div>
+    <div class="pick-grid">
+      {% for s in items %}
+      <label class="stock-pick" data-text="{{ s.ticker }} {{ s.name }} {{ sector }}">
+        <input type="checkbox" name="tickers" value="{{ s.ticker }}"{% if s.on %} checked{% endif %}>
+        <span class="pick-main"><b>{{ s.ticker }}</b> <span class="muted small">{{ s.name|truncatechars:30 }}</span></span>
+        <span class="pick-meta small">{% if s.suspended %}<span class="muted">suspended</span>{% else %}{{ s.price|num }} <span class="{{ s.change_pct|tone }}">{{ s.change_pct|spctv }}</span>{% if s.composite is not None %} · score {{ s.composite|num:0 }}{% endif %}{% endif %}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <p class="note">Saving replaces the list. You can also follow or unfollow one stock at a time with ☆ on its page or in the screener.</p>
+  <div class="pick-float"><span class="pick-count"><b data-count>{{ count }}</b> selected</span>
+    <button class="btn btn-accent" type="submit">Save my stocks</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.getElementById("pick-form");
+  if (!form) return;
+  const boxes = () => [...form.querySelectorAll('input[name="tickers"]')];
+  const update = () => {
+    const n = boxes().filter((b) => b.checked).length;
+    form.querySelectorAll("[data-count]").forEach((c) => (c.textContent = n));
+  };
+  form.addEventListener("change", update);
+  form.querySelectorAll("[data-sector]").forEach((fs) => {
+    const set = (on) => { fs.querySelectorAll('input[name="tickers"]').forEach((b) => { if (!b.closest("label").hidden) b.checked = on; }); update(); };
+    fs.querySelector("[data-all]").addEventListener("click", () => set(true));
+    fs.querySelector("[data-none]").addEventListener("click", () => set(false));
+  });
+  form.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+    const want = new Set(b.dataset.preset.split(" "));
+    boxes().forEach((x) => { if (want.has(x.value)) x.checked = true; });
+    update();
+  }));
+  form.querySelector("[data-clear]").addEventListener("click", () => { boxes().forEach((x) => (x.checked = false)); update(); });
+  const q = document.getElementById("pick-q");
+  q.addEventListener("input", () => {
+    const t = q.value.trim().toLowerCase();
+    form.querySelectorAll("[data-sector]").forEach((fs) => {
+      let shown = 0;
+      fs.querySelectorAll(".stock-pick").forEach((l) => { l.hidden = !!t && !l.dataset.text.toLowerCase().includes(t); shown += !l.hidden; });
+      fs.hidden = shown === 0;
+    });
+  });
+});
+</script>{% endblock %}

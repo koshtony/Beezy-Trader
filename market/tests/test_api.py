@@ -261,7 +261,7 @@ class CalculatorTests(PipelineApiTests):
         self.assertNotContains(self.client.get("/method/"), '"@type": "WebSite"')
         for name, ctype in (("favicon.ico", "image/x-icon"), ("favicon-96x96.png", "image/png"),
                             ("icon-192.png", "image/png"), ("apple-touch-icon.png", "image/png"),
-                            ("site.webmanifest", "application/manifest+json"), ("robots.txt", "text/plain")):
+                            ("site.webmanifest", "application/manifest+json")):
             r = self.client.get("/" + name)
             self.assertEqual(r.status_code, 200, name)
             self.assertTrue(r["Content-Type"].startswith(ctype), name)
@@ -271,7 +271,9 @@ class CalculatorTests(PipelineApiTests):
             for close in r._resource_closers:
                 close()
         self.assertEqual(self.client.head("/favicon.ico").status_code, 200)
-        self.assertIn(b"Disallow: /api/", b"".join(self.client.get("/robots.txt").streaming_content))
+        robots = self.client.get("/robots.txt")
+        self.assertTrue(robots["Content-Type"].startswith("text/plain"))
+        self.assertIn(b"Disallow: /api/", robots.content)
         self.assertEqual(self.client.get("/screener").status_code, 301)  # missing-slash redirect still works
 
 

@@ -4,7 +4,8 @@
 {% block content %}
 <div class="kicker">Factors</div>
 <h1 class="banner">Macro &amp; company factors</h1>
-<p class="standfirst">What is moving in Kenya's economy and in company news, and which NSE shares it helps or hurts.</p>
+<div class="scope-bar"><p class="standfirst" style="margin:0">What is moving in Kenya's economy and in company news, and which NSE shares it helps or hurts.{% if me.mine %} Share tables show the stocks you picked.{% endif %}</p>
+  {% include "accounts/partials/scope.html" %}</div>
 
 {% if not x.tiles %}
 <p class="empty">No macro data yet. It loads with the next scheduled refresh{% if can_refresh %}, or run <code>python manage.py refresh</code>{% endif %}.</p>

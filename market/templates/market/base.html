@@ -12,6 +12,8 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#0a0a0c">
+  {% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
   {% if request.path == "/" %}<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Beezy Markets", "alternateName": "Beezy Trader", "url": "{{ request.build_absolute_uri }}"}</script>{% endif %}
   <script>
     // Apply the saved theme before first paint (same choice and key as Beezy Sales)

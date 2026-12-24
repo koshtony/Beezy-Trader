@@ -74,10 +74,12 @@ class CalculatorError(ValueError):
 
 
 # ------------------------------------------------------------------ selection
-def _universe(run: RecommendationRun) -> list[dict]:
+def _universe(run: RecommendationRun, only=None) -> list[dict]:
+    """Stocks a portfolio may hold; `only` narrows them to a set of tickers (someone's chosen stocks)."""
     return [
         u for u in run.payload.get("universe", [])
         if u.get("eligible") and (u.get("exp_1y") or 0) > 0 and u["ticker"] not in catalog.NON_EQUITY
+        and (only is None or u["ticker"] in only)
     ]
 
 
@@ -211,7 +213,8 @@ def _seed(*parts) -> int:
 
 
 def simulate(amount: float, profile: str, horizon: float, unit: str, *, include_costs: bool = True,
-             run: RecommendationRun | None = None, n_paths: int = N_PATHS, with_paths: bool = True) -> dict:
+             run: RecommendationRun | None = None, n_paths: int = N_PATHS, with_paths: bool = True,
+             only=None) -> dict:
     if profile not in PROFILES:
         raise CalculatorError(f"profile must be one of {', '.join(PROFILES)}")
     if not (1_000 <= amount <= 1_000_000_000):
@@ -220,7 +223,11 @@ def simulate(amount: float, profile: str, horizon: float, unit: str, *, include_
     run = run or RecommendationRun.objects.order_by("-created_at").first()
     if run is None:
         raise CalculatorError("No analysis has been run yet.")
-    picks = select(profile, _universe(run))
+    pool = _universe(run, only)
+    if only is not None and not pool:
+        raise CalculatorError("None of your stocks can go into a portfolio right now (it takes liquid, profitable ordinary "
+                              "shares with a positive 12-month projection). Untick “only my stocks”, or choose more stocks.")
+    picks = select(profile, pool)
     stocks_by = {s.ticker: s for s in Stock.objects.filter(ticker__in=[p["ticker"] for p in picks])}
     inputs = _projection_inputs(list(stocks_by.values()))
     picks = [p for p in picks if p["ticker"] in inputs and p.get("price")]
@@ -344,6 +351,7 @@ def simulate(amount: float, profile: str, horizon: float, unit: str, *, include_
         "milestones": milestones,
         "holdings": holdings,
         "extrapolated": cal_days > 366,
+        "only_mine": only is not None,
     }
     if with_paths:
         out["chart"] = {
@@ -358,13 +366,14 @@ def simulate(amount: float, profile: str, horizon: float, unit: str, *, include_
     return out
 
 
-def compare(amount: float, horizon: float, unit: str, *, include_costs: bool = True) -> list[dict]:
+def compare(amount: float, horizon: float, unit: str, *, include_costs: bool = True, only=None) -> list[dict]:
     """Quick side-by-side of all three profiles for the same inputs."""
     run = RecommendationRun.objects.order_by("-created_at").first()
     rows = []
     for key in PROFILES:
         try:
-            r = simulate(amount, key, horizon, unit, include_costs=include_costs, run=run, n_paths=1500, with_paths=False)
+            r = simulate(amount, key, horizon, unit, include_costs=include_costs, run=run, n_paths=1500, with_paths=False,
+                         only=only)
         except CalculatorError:
             continue
         s = r["summary"]

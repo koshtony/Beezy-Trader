@@ -21,8 +21,25 @@ PUBLIC_FILES = {
     "icon-192.png": "image/png",
     "apple-touch-icon.png": "image/png",
     "site.webmanifest": "application/manifest+json",
-    "robots.txt": "text/plain; charset=utf-8",
 }
+
+
+@require_safe
+def robots_txt(request):
+    """Crawl rules plus where the sitemap is. On an address other than BEEZY_SITE_URL (e.g. the railway.app one)
+    the whole site is closed to crawlers, so search results show the main domain only."""
+    from django.conf import settings
+
+    site = settings.BEEZY.get("SITE_URL", "")
+    here = f"{request.scheme}://{request.get_host()}"
+    if site and here.split("://", 1)[1].lower() != site.split("://", 1)[1].lower():
+        rules = ["User-agent: *", "Disallow: /"]
+    else:
+        rules = ["User-agent: *", "Disallow: /api/", "Disallow: /admin/", "Disallow: /account/", "Disallow: /stats/"]
+    body = "\n".join(["# Beezy Markets", *rules, "", f"Sitemap: {site or here}/sitemap.xml", ""])
+    resp = HttpResponse(body, content_type="text/plain; charset=utf-8")
+    resp["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @require_GET
@@ -34,7 +51,7 @@ def dashboard(request):
     my_rows = [r for r in rows if r["ticker"] in followed]
     ctx = {
         "summary": queries.market_summary(),
-        "recs": queries.recommendations(),
+        "recs": queries.recommendations_for(followed) if mine else queries.recommendations(),
         "tape": my_rows if mine else rows[:40],
         "my_rows": sorted(my_rows, key=lambda r: r["ticker"]),
         "my_portfolios": portfolios(request.user),
@@ -120,8 +137,19 @@ def experiments_page(request):
 
 @require_GET
 def factors_page(request):
+    from accounts.services import view_scope
+
+    followed, mine = view_scope(request)
+    x = queries.factors_overview()
+    if mine:  # per-stock tables narrowed to the chosen stocks (the macro environment itself stays market-wide)
+        x = dict(x)
+        if x.get("sensitivity"):
+            x["sensitivity"] = dict(x["sensitivity"], rows=[r for r in x["sensitivity"].get("rows", []) if r["ticker"] in followed])
+        x["events"] = [e for e in x.get("events", []) if e["ticker"] in followed]
+        x["event_counts"] = [c for c in (dict(c, n=sum(c["key"] in e["tags"] for e in x["events"]))
+                                         for c in x.get("event_counts", [])) if c["n"]]
     return render(request, "market/factors.html", {
-        "summary": queries.market_summary(), "x": queries.factors_overview(), "nav": "factors",
+        "summary": queries.market_summary(), "x": x, "nav": "factors",
     })
 
 

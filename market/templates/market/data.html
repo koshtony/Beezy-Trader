@@ -3,7 +3,8 @@
 {% block content %}
 <div class="kicker">Data</div>
 <h1 class="banner">Data & glossary</h1>
-<p class="standfirst">Download the data behind every page, or look up any term.</p>
+<div class="scope-bar"><p class="standfirst" style="margin:0">Download the data behind every page, or look up any term.{% if me.mine %} Filters start on your stocks.{% endif %}</p>
+  {% include "accounts/partials/scope.html" %}</div>
 
 <div class="tabs scroll-tabs" role="tablist" data-local-tabs>
   {% for d in datasets %}<a role="tab" class="tab{% if tab == d.key %} on{% endif %}" href="?tab={{ d.key }}" data-show="{{ d.key }}"{% if tab == d.key %} aria-selected="true"{% endif %}>{{ d.short }}</a>{% endfor %}
@@ -23,6 +24,7 @@
     <label class="field">{% if d.key == "markov" %}Series{% else %}Ticker{% endif %}
       <select name="ticker">
         {% if d.key == "markov" %}<option value="NASI">NASI · index</option>{% else %}<option value="">All</option>{% endif %}
+        {% if me.count %}<option value="MINE"{% if me.mine and d.key != "markov" %} selected{% endif %}>★ My stocks ({{ me.count }})</option>{% endif %}
         {% for t, n in tickers %}<option value="{{ t }}">{{ t }} · {{ n|truncatechars:22 }}</option>{% endfor %}
       </select>
     </label>

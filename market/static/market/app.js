@@ -98,7 +98,7 @@
   function scatter(id) {
     const el = document.getElementById(id);
     whenVisible(el, () =>
-      getJSON("/api/recommendations/scatter")
+      getJSON("/api/recommendations/scatter" + (el.dataset.scope === "mine" ? "?scope=mine" : ""))
         .then((pts) => {
           if (!pts.length) return fail(el, "No analysis yet.");
           const maxCap = Math.max(...pts.map((p) => p.market_cap || 0)) || 1;

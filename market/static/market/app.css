@@ -536,3 +536,28 @@ ul.why.mixed li::before { content: "~"; color: var(--muted); }
 .save-portfolio .field { flex: 1 1 220px; }
 .mine-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 [data-passkey-msg]:empty { display: none; }
+
+/* ---------------------------------------------------------------- my stocks (customise) */
+.pick-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; gap: 12px; align-items: end;
+  justify-content: space-between; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: 14px; }
+.pick-search { flex: 1 1 220px; }
+.pick-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick-save { display: flex; align-items: center; gap: 12px; }
+.pick-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.pick-count b { color: var(--ink); font-size: 14px; }
+.pick-sector { border: 1px solid var(--line); margin: 0 0 14px; min-width: 0; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.stock-pick { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; min-width: 0; }
+.stock-pick input { grid-row: span 2; width: 18px; height: 18px; accent-color: var(--brand); margin: 0; }
+.stock-pick .pick-main, .stock-pick .pick-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-pick:has(input:checked) { border-color: var(--brand); background: var(--surface-2); }
+.stock-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scope-edit { font-size: 11px; margin-left: 6px; align-self: center; }
+.pick-float { display: none; }
+@media (max-width: 700px) {
+  .pick-bar { position: static; }
+  .pick-float { display: flex; position: sticky; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+    justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 12px;
+    background: var(--surface); border: 1px solid var(--brand); border-radius: 999px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+}

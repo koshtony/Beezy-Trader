@@ -35,6 +35,7 @@
       </select>
     </label>
     <label class="check"><input type="checkbox" name="costs" value="1" checked> Include trading costs (~2.1% each way)</label>
+    {% if me.count %}<label class="check"><input type="checkbox" name="mine" value="1"{% if me.mine %} checked{% endif %}> Build only from my stocks ({{ me.count }})</label>{% endif %}
     <button class="btn btn-accent" type="submit">Simulate</button>
   </div>
   <div class="quick" aria-label="Quick periods">

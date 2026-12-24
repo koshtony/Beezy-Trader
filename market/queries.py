@@ -278,11 +278,12 @@ def news(ticker: str | None = None, label: str = "", limit: int = 30, tickers=No
 
 
 @cached("movers", 300)
-def movers(kind: str = "gainers", limit: int = 10) -> list[dict]:
+def movers(kind: str = "gainers", limit: int = 10, tickers=None) -> list[dict]:
     rows = [
         dict(r, turnover=(r["volume"] or 0) * r["price"])
         for r in stock_rows()
         if not r["suspended"] and r["ticker"] not in catalog.NON_EQUITY and r["price"] is not None
+        and (tickers is None or r["ticker"] in tickers)
     ]
     if kind == "gainers":
         rows = sorted([r for r in rows if (r["change_pct"] or 0) > 0], key=lambda r: -r["change_pct"])
@@ -309,6 +310,27 @@ def recommendations() -> dict:
         "high_risk_high_gain": p.get("high_risk_high_gain", []),
         "low_risk_low_gain": p.get("low_risk_low_gain", []),
         "method": p.get("method", {}),
+    }
+
+
+def recommendations_for(tickers) -> dict:
+    """The same picks made from someone's own stocks, by the same rules (liquid, profitable ordinary shares
+    with a positive 12-month projection; at most two per sector)."""
+    run = latest_run()
+    if run is None:
+        return {}
+    from .services.pipeline import build_recommendations
+
+    tickers = set(tickers)
+    p = build_recommendations([u for u in run.payload.get("universe", []) if u["ticker"] in tickers])
+    return {
+        "as_of": run.as_of.isoformat() if run.as_of else None,
+        "generated_at": run.payload.get("generated_at"),
+        "top5": p["top5"],
+        "high_risk_high_gain": p["high_risk_high_gain"],
+        "low_risk_low_gain": p["low_risk_low_gain"],
+        "method": run.payload.get("method", {}),
+        "mine": True,
     }
 
 
@@ -339,15 +361,18 @@ def scatter() -> list[dict]:
     return out
 
 
-def calculator(amount: float, profile: str, horizon: float, unit: str, costs: bool = True) -> dict:
-    """Portfolio simulation + side-by-side comparison, cached per inputs and analysis run."""
+def calculator(amount: float, profile: str, horizon: float, unit: str, costs: bool = True, only=None) -> dict:
+    """Portfolio simulation + side-by-side comparison, cached per inputs and analysis run. `only`: build from
+    these tickers alone (someone's chosen stocks)."""
     run = latest_run()
-    key = f"bz:calc:{run.pk if run else 0}:{amount:.2f}:{profile}:{horizon:g}:{unit}:{int(costs)}"
+    only = frozenset(only) if only is not None else None
+    pool = hashlib.sha1(",".join(sorted(only)).encode()).hexdigest()[:12] if only is not None else "all"
+    key = f"bz:calc:{run.pk if run else 0}:{amount:.2f}:{profile}:{horizon:g}:{unit}:{int(costs)}:{pool}"
     hit = cache.get(key)
     if hit is not None:
         return hit
-    result = portfolio.simulate(amount, profile, horizon, unit, include_costs=costs, run=run)
-    result["compare"] = portfolio.compare(amount, horizon, unit, include_costs=costs)
+    result = portfolio.simulate(amount, profile, horizon, unit, include_costs=costs, run=run, only=only)
+    result["compare"] = portfolio.compare(amount, horizon, unit, include_costs=costs, only=only)
     cache.set(key, result, 600)
     return result
 

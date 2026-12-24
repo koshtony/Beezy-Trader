@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    "django.contrib.sitemaps",
     "anymail",
     "market",
     "accounts",
@@ -75,6 +76,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "market.context_processors.asset_version",
                 "accounts.context_processors.personal",
+                "market.context_processors.seo",
             ],
         },
     },
@@ -255,6 +257,11 @@ BEEZY = {
     "API_KEY": os.environ.get("BEEZY_API_KEY", ""),
     # Interactive docs at /api/docs are on in DEBUG; set BEEZY_API_DOCS=1 to keep them in production.
     "API_DOCS": os.environ.get("BEEZY_API_DOCS", "0") == "1",
+    # The site's main address, e.g. https://beezy-markets.com: canonical links and the sitemap use it, and other
+    # addresses (the railway.app ones) ask search engines not to index, so Google lists one copy of each page.
+    "SITE_URL": os.environ.get("BEEZY_SITE_URL", "").strip().rstrip("/"),
+    # Google Search Console "HTML tag" verification: just the content="..." value.
+    "GOOGLE_SITE_VERIFICATION": os.environ.get("BEEZY_GOOGLE_SITE_VERIFICATION", "").strip(),
     # Run the 08:30 / 12:30 / 17:30 refresh inside the web process (for single-container hosts).
     "SCHEDULER": os.environ.get("BEEZY_SCHEDULER", "0") == "1",
     # Seed an empty database automatically (≈75 min, AFX crawl delay) when the scheduler starts.

@@ -247,8 +247,11 @@ file backups: use the database service's backups or `pg_dump`).
 **Accounts** (`/account/`): anyone can sign up with an email address and password; the account becomes active once
 they enter the 6-digit code emailed to them (valid 15 minutes, 5 tries, a new code at most once a minute). They can then
 add **passkeys** (fingerprint, face or phone screen lock) on the account page and sign in with them instead of a password;
-forgotten passwords are reset with an emailed code too. Signed in, people **follow stocks** (☆ on stock pages, the screener
-and the account page), and the dashboard, screener and news open on those stocks, with a "My stocks / All stocks" switch.
+forgotten passwords are reset with an emailed code too. Signed in, people pick their stocks on **My stocks** (`/account/stocks/`: tick
+boxes by sector, search, quick presets; new accounts land there after activation) or one at a time with ☆ Follow. The
+site then opens on those stocks: dashboard picks (same rules, from their stocks), ticker tape, movers, risk/reward chart
+and news; the screener; the calculator ("build only from my stocks"); Macro's share tables; Labs' Markov chain; and the
+Data page's filters and downloads. A "My stocks / All stocks" switch on each page shows the whole market.
 Portfolios built in the calculator can be **saved** and are valued at the latest closes on the account page and the
 dashboard. Email needs one of `RESEND_API_KEY`, `BREVO_API_KEY`, a Gmail address with an app password (`BEEZY_EMAIL`,
 `BEEZY_EMAIL_PASSWORD`) or the `EMAIL_*` SMTP settings (Gmail and SMTP need Railway's Pro plan); without them, emails print to the console in development and sign-ups are closed in production.

@@ -6,7 +6,7 @@
 <p class="standfirst">Signed in as <b>{{ user.email }}</b>.</p>
 
 <section class="card" id="stocks">
-  <div class="note-head"><h2 class="section-head">Stocks you follow · {{ rows|length }}</h2>
+  <div class="note-head"><h2 class="section-head">Stocks you follow · {{ rows|length }} <a class="linkish small" href="{% url 'customise' %}">Edit list</a></h2>
     {% include "accounts/partials/scope.html" %}</div>
   {% if rows %}
   <div class="scroll-x"><table class="ledger compact">
@@ -21,7 +21,7 @@
     {% endfor %}</tbody>
   </table></div>
   {% else %}
-  <p class="empty">You don't follow any stocks yet. Open a stock, or the <a class="linkish" href="{% url 'screener' %}">screener</a>, and tap ☆ Follow.</p>
+  <p class="empty">You haven't chosen any stocks yet. <a class="btn btn-accent" href="{% url 'customise' %}">Choose your stocks</a></p>
   {% endif %}
 </section>
 

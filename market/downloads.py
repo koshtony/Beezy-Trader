@@ -21,6 +21,7 @@ FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 @dataclass
 class Params:
     ticker: str = ""
+    tickers: frozenset | None = None  # "My stocks": someone's chosen stocks
     start: dt.date | None = None
     end: dt.date | None = None
     label: str = ""
@@ -40,6 +41,8 @@ class Dataset:
 
 def _stocks(p: Params):
     for r in queries.stock_rows(sort="ticker", desc=False):
+        if p.tickers is not None and r["ticker"] not in p.tickers:
+            continue
         row = {k: v for k, v in r.items() if k != "pillars"}
         for k, v in (r.get("pillars") or {}).items():
             row[f"score_{k}"] = v
@@ -50,6 +53,8 @@ def _prices(p: Params):
     qs = PriceBar.objects.order_by("stock__ticker", "date")
     if p.ticker:
         qs = qs.filter(stock__ticker=p.ticker)
+    if p.tickers is not None:
+        qs = qs.filter(stock__ticker__in=p.tickers)
     if p.start:
         qs = qs.filter(date__gte=p.start)
     if p.end:
@@ -75,6 +80,8 @@ def _fundamentals(p: Params):
     qs = Fundamentals.objects.select_related("stock").order_by("stock__ticker")
     if p.ticker:
         qs = qs.filter(stock__ticker=p.ticker)
+    if p.tickers is not None:
+        qs = qs.filter(stock__ticker__in=p.tickers)
     for f in qs:
         row = {"ticker": f.stock.ticker, "name": f.stock.name, "sector": f.stock.sector}
         row.update({k: getattr(f, k) for k in FUND_FIELDS})
@@ -88,6 +95,8 @@ def _projections(p: Params):
     qs = Projection.objects.select_related("stock").order_by("stock__ticker", "target_date")
     if p.ticker:
         qs = qs.filter(stock__ticker=p.ticker)
+    if p.tickers is not None:
+        qs = qs.filter(stock__ticker__in=p.tickers)
     for pr in qs:
         if pr.as_of != latest.get(pr.stock_id):
             continue
@@ -105,7 +114,7 @@ def _accuracy(p: Params):
     from .services import accuracy
 
     for r in accuracy.live()["records"]:
-        if p.ticker and r["ticker"] != p.ticker:
+        if (p.ticker and r["ticker"] != p.ticker) or (p.tickers is not None and r["ticker"] not in p.tickers):
             continue
         yield {
             "ticker": r["ticker"], "horizon": r["horizon"], "made_on": r["made"].isoformat(),
@@ -142,6 +151,8 @@ def _news(p: Params):
     qs = NewsArticle.objects.select_related("stock").order_by("-published_at")
     if p.ticker:
         qs = qs.filter(stock__ticker=p.ticker)
+    if p.tickers is not None:
+        qs = qs.filter(stock__ticker__in=p.tickers)
     if p.label in ("positive", "negative", "neutral"):
         qs = qs.filter(label=p.label)
     if p.start:
@@ -189,7 +200,7 @@ def _eigen(p: Params):
 
 
 def _markov(p: Params):
-    x = queries.experiment("markov", p.ticker or "NASI")
+    x = queries.experiment("markov", p.ticker or (sorted(p.tickers)[0] if p.tickers else "NASI"))
     for row in x["matrix"]:
         for j, cell in enumerate(row["cells"]):
             yield {"ticker": x["ticker"], "from_state": row["state"], "to_state": x["states"][j],
@@ -268,7 +279,8 @@ class _Echo:
 def respond(ds: Dataset, params: Params, fmt: str):
     rows = ds.rows(params)
     stamp = timezone.localdate().isoformat()
-    name = f"beezy-markets_{ds.key}{'_' + params.ticker if params.ticker else ''}_{stamp}"
+    tag = params.ticker or ("my-stocks" if params.tickers is not None else "")
+    name = f"beezy-markets_{ds.key}{'_' + tag if tag else ''}_{stamp}"
     if fmt == "json":
         data = list(rows)
         resp = HttpResponse(json.dumps(data, default=str, indent=1), content_type="application/json")
@@ -290,3 +302,18 @@ def respond(ds: Dataset, params: Params, fmt: str):
     resp = StreamingHttpResponse(stream(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="{name}.csv"'
     return resp
+
+
+MINE = "MINE"  # the ticker filter's "My stocks" choice
+
+
+def my_tickers(request, ticker: str) -> tuple[str, frozenset | None]:
+    """(ticker, tickers) for a filter value: "MINE" means the signed-in person's chosen stocks."""
+    if ticker != MINE:
+        return ticker, None
+    from accounts.services import view_scope
+
+    followed, _ = view_scope(request)
+    if not followed:
+        raise ValueError("Choose your stocks first (sign in, then My stocks).")
+    return "", frozenset(followed)

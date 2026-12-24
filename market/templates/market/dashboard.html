@@ -38,8 +38,8 @@
     </dl>
   </div>
   <div class="lede">
-    <h1 class="banner">Top 5 Picks</h1>
-    <p class="standfirst">Value, quality, dividends, projections and news — adjusted for risk.</p>
+    <h1 class="banner">{% if recs.mine %}Top picks · your stocks{% else %}Top 5 Picks{% endif %}</h1>
+    <p class="standfirst">Value, quality, dividends, projections and news — adjusted for risk.{% if recs.mine %} Chosen from the stocks you picked, by the same rules.{% endif %}</p>
   </div>
 </section>
 
@@ -60,7 +60,7 @@
     {% endfor %}</tbody>
   </table></div>
   {% else %}
-  <p class="empty">Follow stocks with ☆ on any stock page or in the <a class="linkish" href="{% url 'screener' %}">screener</a>: they'll show here, and pages will open on them.</p>
+  <p class="empty">Pick the stocks you're interested in and every page opens on them. <a class="btn btn-accent" href="{% url 'customise' %}">Choose your stocks</a></p>
   {% endif %}
   {% if my_portfolios %}
   <h3 class="mini-head" style="margin-top:16px">Your portfolios</h3>
@@ -95,35 +95,36 @@
   {% endfor %}
 </section>
 {% else %}
-<p class="empty">No picks yet — run <code>python manage.py bootstrap</code> (or <code>analyze</code> once data is loaded).</p>
+{% if recs.mine %}<p class="empty">None of your stocks qualify as a pick right now: picks need liquid, profitable ordinary shares with a positive 12-month projection. Switch to “All stocks” above, or <a class="linkish" href="{% url 'customise' %}">choose more stocks</a>.</p>
+{% else %}<p class="empty">No picks yet — run <code>python manage.py bootstrap</code> (or <code>analyze</code> once data is loaded).</p>{% endif %}
 {% endif %}
 
 <section class="two-col">
   <div class="column profile hi">
-    <h2 class="section-head">High risk · high expected gain</h2>
+    <h2 class="section-head">High risk · high expected gain{% if recs.mine %} · your stocks{% endif %}</h2>
     {% include "market/partials/profile_table.html" with rows=recs.high_risk_high_gain %}
   </div>
   <div class="column profile lo">
-    <h2 class="section-head">Low risk · steadier return</h2>
+    <h2 class="section-head">Low risk · steadier return{% if recs.mine %} · your stocks{% endif %}</h2>
     {% include "market/partials/profile_table.html" with rows=recs.low_risk_low_gain %}
   </div>
 </section>
 
 <section class="two-col wide-left">
   <div class="column">
-    <h2 class="section-head">Risk vs. reward</h2>
-    <div id="scatter" class="chart" role="img" aria-label="Scatter of risk score against projected 12-month return"></div>
+    <h2 class="section-head">Risk vs. reward{% if me.mine %} · your stocks{% endif %}</h2>
+    <div id="scatter" data-scope="{% if me.mine %}mine{% endif %}" class="chart" role="img" aria-label="Scatter of risk score against projected 12-month return"></div>
   </div>
   <div class="column">
-    <h2 class="section-head">Market movers</h2>
+    <h2 class="section-head">Market movers{% if me.mine %} · your stocks{% endif %}</h2>
     <div class="tabs" role="tablist">
-      <button role="tab" class="tab on" hx-get="/api/ui/movers?kind=gainers" hx-target="#movers" data-tabgroup="movers">Gainers</button>
-      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=losers" hx-target="#movers" data-tabgroup="movers">Losers</button>
-      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=active" hx-target="#movers" data-tabgroup="movers">Active</button>
-      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=volatile" hx-target="#movers" data-tabgroup="movers">Volatile</button>
-      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=ytd" hx-target="#movers" data-tabgroup="movers">YTD</button>
+      <button role="tab" class="tab on" hx-get="/api/ui/movers?kind=gainers{% if me.mine %}&scope=mine{% endif %}" hx-target="#movers" data-tabgroup="movers">Gainers</button>
+      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=losers{% if me.mine %}&scope=mine{% endif %}" hx-target="#movers" data-tabgroup="movers">Losers</button>
+      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=active{% if me.mine %}&scope=mine{% endif %}" hx-target="#movers" data-tabgroup="movers">Active</button>
+      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=volatile{% if me.mine %}&scope=mine{% endif %}" hx-target="#movers" data-tabgroup="movers">Volatile</button>
+      <button role="tab" class="tab" hx-get="/api/ui/movers?kind=ytd{% if me.mine %}&scope=mine{% endif %}" hx-target="#movers" data-tabgroup="movers">YTD</button>
     </div>
-    <div id="movers" hx-get="/api/ui/movers?kind=gainers" hx-trigger="load"><p class="loading">Loading…</p></div>
+    <div id="movers" hx-get="/api/ui/movers?kind=gainers{% if me.mine %}&scope=mine{% endif %}" hx-trigger="load"><p class="loading">Loading…</p></div>
   </div>
 </section>
 

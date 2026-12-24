@@ -4,7 +4,8 @@
 {% block content %}
 <div class="kicker">Labs</div>
 <h1 class="banner">Experiments</h1>
-<p class="standfirst">Quant views of the NSE: hidden factors, signal vs noise, day-to-day memory, and how past forecasts turned out.</p>
+<div class="scope-bar"><p class="standfirst" style="margin:0">Quant views of the NSE: hidden factors, signal vs noise, day-to-day memory, and how past forecasts turned out.{% if me.mine %} The Markov chain opens on your first stock; the market-wide studies use every stock.{% endif %}</p>
+  {% include "accounts/partials/scope.html" %}</div>
 <div class="tabs scroll-tabs" role="tablist">
   <a role="tab" class="tab{% if tab == 'pca' %} on{% endif %}" href="/experiments/?tab=pca" data-tabgroup="exp" hx-get="/api/ui/experiments/pca" hx-target="#exp-panel" hx-push-url="/experiments/?tab=pca">PCA</a>
   <a role="tab" class="tab{% if tab == 'eigen' %} on{% endif %}" href="/experiments/?tab=eigen" data-tabgroup="exp" hx-get="/api/ui/experiments/eigen" hx-target="#exp-panel" hx-push-url="/experiments/?tab=eigen">Eigenvalues</a>

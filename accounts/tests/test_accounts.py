@@ -44,7 +44,7 @@ class SignUpTests(TestCase):
         self.assertNotIn(code, EmailCode.objects.get().code_hash)  # only a keyed hash is stored
         self.assertContains(self.client.get("/account/activate/"), "wanjiku@example.com")
         r = self.client.post("/account/activate/", {"code": f"{code[:3]} {code[3:]}"})  # spaces are fine
-        self.assertRedirects(r, "/account/#passkeys", fetch_redirect_response=False)
+        self.assertRedirects(r, "/account/stocks/", fetch_redirect_response=False)  # next: pick your stocks
         user.refresh_from_db()
         self.assertTrue(user.is_active)
         self.assertContains(self.client.get("/account/"), "Signed in as")
@@ -267,3 +267,85 @@ class PersonalPagesTests(TestCase):
         self.client.force_login(other)
         self.client.post(f"/account/portfolios/{saved.pk}/delete/")  # not theirs
         self.assertTrue(SavedPortfolio.objects.filter(pk=saved.pk).exists())
+
+
+class MyStocksTests(TestCase):
+    """The My stocks page, and every page adapting to the chosen stocks (with All stocks one click away)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        test_api.PipelineApiTests.setUpTestData.__func__(cls)
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("njeri@example.com", "njeri@example.com", PW)
+        self.client.force_login(self.user)
+
+    def choose(self, *tickers, **extra):
+        return self.client.post("/account/stocks/", {"tickers": list(tickers), **extra})
+
+    def test_page_lists_every_stock_by_sector_and_saving_replaces_the_list(self):
+        page = self.client.get("/account/stocks/")
+        self.assertContains(page, "Banking · 2")
+        self.assertContains(page, 'value="GOOD"')
+        self.assertContains(page, "+ Top picks")
+        Watch.objects.create(user=self.user, stock=Stock.objects.get(ticker="WILD"))
+        r = self.choose("GOOD", "BANK", "NOPE")  # an unknown ticker is ignored
+        self.assertRedirects(r, "/", fetch_redirect_response=False)
+        self.assertEqual(set(Watch.objects.values_list("stock__ticker", flat=True)), {"GOOD", "BANK"})
+        self.assertTrue(self.user.profile.show_mine)
+        self.assertContains(self.client.get("/account/stocks/"), 'value="GOOD" checked')
+        r = self.choose(next="/screener/")
+        self.assertRedirects(r, "/screener/", fetch_redirect_response=False)
+        self.assertFalse(Watch.objects.exists())
+        self.user.profile.refresh_from_db()
+        self.assertFalse(self.user.profile.show_mine)
+        self.client.logout()
+        self.assertRedirects(self.client.get("/account/stocks/"), "/account/login/?next=/account/stocks/", fetch_redirect_response=False)
+
+    def test_dashboard_picks_movers_and_chart_come_from_my_stocks(self):
+        self.choose("GOOD", "BANK", "WILD")
+        page = self.client.get("/").content.decode()
+        self.assertIn("Top picks · your stocks", page)
+        from market import queries
+        recs = queries.recommendations_for({"GOOD", "BANK", "WILD"})
+        picked = {p["ticker"] for k in ("top5", "high_risk_high_gain", "low_risk_low_gain") for p in recs[k]}
+        self.assertTrue(picked and picked <= {"GOOD", "BANK", "WILD"})
+        self.assertIn("/api/ui/movers?kind=gainers&scope=mine", page)
+        self.assertIn('data-scope="mine"', page)
+        movers = self.client.get("/api/ui/movers?kind=volatile&scope=mine").content.decode()
+        self.assertNotIn("STDY", movers)
+        tickers = {p["ticker"] for p in self.client.get("/api/recommendations/scatter?scope=mine").json()}
+        self.assertTrue(tickers and tickers <= {"GOOD", "BANK", "WILD"})
+        self.client.post("/account/scope/", {"show": "all"})
+        self.assertIn("Top 5 Picks", self.client.get("/").content.decode())
+
+    def test_no_qualifying_stock_says_so(self):
+        self.choose("LOSS")  # loss-making: never a pick
+        self.assertContains(self.client.get("/"), "None of your stocks qualify as a pick")
+        r = self.client.get("/api/ui/calculator?amount=100000&profile=steady&horizon=1&unit=years&mine=1")
+        self.assertContains(r, "None of your stocks can go into a portfolio")
+
+    def test_calculator_builds_from_my_stocks(self):
+        self.choose("GOOD", "BANK", "STDY")
+        self.assertContains(self.client.get("/calculator/"), 'name="mine" value="1" checked')
+        r = self.client.get("/api/ui/calculator?amount=100000&profile=steady&horizon=1&unit=years&costs=1&mine=1").content.decode()
+        self.assertIn("from your stocks", r)
+        self.client.post("/account/portfolios/save/", {"amount": "100000.0", "profile": "steady", "horizon": "1.0",
+                                                        "unit": "years", "costs": "1", "mine": "1"}, HTTP_HX_REQUEST="true")
+        held = {h["ticker"] for h in SavedPortfolio.objects.get().holdings}
+        self.assertTrue(held and held <= {"GOOD", "BANK", "STDY"})
+
+    def test_labs_macro_and_data_follow_the_choice(self):
+        self.choose("TELE", "GOOD")
+        self.assertContains(self.client.get("/api/ui/experiments/markov"), 'value="GOOD" selected')  # first of my stocks
+        self.assertContains(self.client.get("/factors/"), "Share tables show the stocks you picked")
+        self.assertContains(self.client.get("/data/"), '<option value="MINE" selected>★ My stocks (2)</option>', html=False)
+        import csv, io
+        r = self.client.get("/api/download/prices?ticker=MINE")
+        self.assertIn("my-stocks", r["Content-Disposition"])
+        rows = list(csv.DictReader(io.StringIO(b"".join(r.streaming_content).decode("utf-8-sig"))))
+        self.assertEqual({row["ticker"] for row in rows}, {"TELE", "GOOD"})
+        self.assertContains(self.client.get("/api/ui/data-preview/stocks?ticker=MINE"), "TELE")
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/download/prices?ticker=MINE").status_code, 400)

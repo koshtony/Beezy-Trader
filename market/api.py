@@ -116,8 +116,12 @@ def recommendations(request: HttpRequest):
 
 
 @router.get("/recommendations/scatter", response=list[ScatterPoint])
-def recommendation_scatter(request: HttpRequest):
-    return queries.scatter()
+def recommendation_scatter(request: HttpRequest, scope: Literal["", "mine"] = ""):
+    from accounts.services import view_scope
+
+    points = queries.scatter()
+    followed, _ = view_scope(request)
+    return [p for p in points if p["ticker"] in followed] if scope == "mine" and followed else points
 
 
 @router.get("/calculator", throttle=CALC_THROTTLE, summary="Build and simulate a portfolio for an amount, risk profile and horizon")
@@ -161,7 +165,7 @@ def download(
     import datetime as dt
     import re
 
-    from .downloads import DATASETS, Params, respond
+    from .downloads import DATASETS, Params, my_tickers, respond
     from .services.macro import SERIES
     from .services.experiments import ExperimentError as ExpErr
 
@@ -176,7 +180,11 @@ def download(
     if series and series not in SERIES:
         raise HttpError(400, "Unknown series")
     try:
-        return respond(DATASETS[dataset], Params(ticker=t, start=s, end=e, label=label, series=series), format)
+        t, mine = my_tickers(request, t)
+    except ValueError as exc:
+        raise HttpError(400, str(exc))
+    try:
+        return respond(DATASETS[dataset], Params(ticker=t, tickers=mine, start=s, end=e, label=label, series=series), format)
     except ExpErr as exc:
         raise HttpError(400, str(exc))
 

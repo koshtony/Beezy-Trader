@@ -26,9 +26,13 @@ def _html(template: str, ctx: dict, request: HttpRequest) -> HttpResponse:
 
 
 @router.get("/movers", response=None, include_in_schema=False)
-def movers(request: HttpRequest, kind: str = "gainers"):
+def movers(request: HttpRequest, kind: str = "gainers", scope: str = ""):
+    from accounts.services import view_scope
+
     kind = kind if kind in MOVER_TITLES else "gainers"
-    return _html("movers.html", {"rows": queries.movers(kind, 10), "kind": kind, "title": MOVER_TITLES[kind]}, request)
+    followed, _ = view_scope(request)
+    only = followed if scope == "mine" and followed else None
+    return _html("movers.html", {"rows": queries.movers(kind, 10, tickers=only), "kind": kind, "title": MOVER_TITLES[kind]}, request)
 
 
 @router.get("/news", response=None, include_in_schema=False)
@@ -54,21 +58,30 @@ def screener(request: HttpRequest, sector: str = "", q: str = "", sort: str = "r
 
 
 @router.get("/calculator", response=None, throttle=CALC_THROTTLE, include_in_schema=False)
-def calculator(request: HttpRequest, amount: str = "100000", profile: str = "steady", horizon: str = "1", unit: str = "years", costs: str = ""):
+def calculator(request: HttpRequest, amount: str = "100000", profile: str = "steady", horizon: str = "1", unit: str = "years", costs: str = "",
+               mine: str = ""):
+    from accounts.services import view_scope
+
+    followed, _ = view_scope(request)
+    only = followed if mine in ("1", "on", "true") and followed else None
     ctx = {"profiles": PROFILES}
     try:
         amt = float(str(amount).replace(",", "").strip() or 0)
         hz = float(horizon or 0)
         if profile not in PROFILES:
             profile = "steady"
-        ctx["r"] = queries.calculator(amt, profile, hz, unit, costs in ("1", "on", "true"))
+        ctx["r"] = queries.calculator(amt, profile, hz, unit, costs in ("1", "on", "true"), only=only)
     except (ValueError, CalculatorError) as exc:
         ctx["error"] = str(exc) if isinstance(exc, CalculatorError) else "Enter a valid amount and period."
     return _html("calculator_result.html", ctx, request)
 
 
 @router.get("/experiments/{kind}", response=None, include_in_schema=False)
-def experiment(request: HttpRequest, kind: str, ticker: str = "NASI"):
+def experiment(request: HttpRequest, kind: str, ticker: str = ""):
+    from accounts.services import view_scope
+
+    followed, mine = view_scope(request)
+    ticker = ticker or (sorted(followed)[0] if mine and kind == "markov" else "NASI")  # opens on your first stock
     if kind not in ("pca", "eigen", "markov", "accuracy", "notes"):
         kind = "pca"
     try:
@@ -92,15 +105,17 @@ def data_preview(request: HttpRequest, dataset: str, ticker: str = "", start: st
     import datetime as dt
     from itertools import islice
 
-    from .downloads import DATASETS, Params, human
+    from .downloads import DATASETS, Params, human, my_tickers
     from .services.experiments import ExperimentError as ExpErr
 
     ds = DATASETS.get(dataset)
     if ds is None:
         return _html("exp_error.html", {"error": "Unknown dataset."}, request)
     try:
+        t, mine = my_tickers(request, ticker.strip().upper()[:16])
         params = Params(
-            ticker=ticker.strip().upper()[:16],
+            ticker=t,
+            tickers=mine,
             start=dt.date.fromisoformat(start) if start else None,
             end=dt.date.fromisoformat(end) if end else None,
             label=label,

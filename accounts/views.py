@@ -120,8 +120,8 @@ def activate(request):
             user.save(update_fields=["is_active"])
             request.session.pop(PENDING, None)
             _sign_in(request, user)
-            messages.success(request, "Your account is active. Add a passkey to sign in without a password next time.")
-            return redirect(reverse("account") + "#passkeys")
+            messages.success(request, "Your account is active. Now pick the stocks you're interested in: every page will open on them.")
+            return redirect("customise")
     return render(request, "accounts/activate.html", {"form": form, "email": email})
 
 
@@ -336,7 +336,9 @@ def portfolio_save(request):
         amount = float(str(p.get("amount", "")).replace(",", "") or 0)
         horizon = float(p.get("horizon") or 0)
         profile = p.get("profile") if p.get("profile") in PROFILES else "steady"
-        r = queries.calculator(amount, profile, horizon, p.get("unit", "years"), p.get("costs") in ("1", "on", "true"))
+        followed = set(watched(request.user))
+        only = followed if p.get("mine") == "1" and followed else None
+        r = queries.calculator(amount, profile, horizon, p.get("unit", "years"), p.get("costs") in ("1", "on", "true"), only=only)
     except (ValueError, CalculatorError):
         return render(request, "accounts/partials/portfolio_saved.html", {"error": "This portfolio can't be saved."})
     name = (p.get("name") or "").strip()[:80] or f"{r['profile_label']} · KES {amount:,.0f}"
@@ -356,3 +358,49 @@ def portfolio_delete(request, pk: int):
     SavedPortfolio.objects.filter(user=request.user, pk=pk).delete()
     messages.info(request, "Portfolio deleted.")
     return redirect(reverse("account") + "#portfolios")
+
+
+# ---------------------------------------------------------------- choosing your stocks
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def customise(request):
+    """Pick the stocks you're interested in; the whole site then opens on them (with a switch to all stocks)."""
+    stocks = list(Stock.objects.filter(kind=Stock.KIND_EQUITY).order_by("sector", "ticker"))
+    if request.method == "POST":
+        by_ticker = {s.ticker: s for s in stocks}
+        wanted = {t.strip().upper() for t in request.POST.getlist("tickers")} & set(by_ticker)
+        have = set(watched(request.user))
+        with transaction.atomic():
+            Watch.objects.filter(user=request.user).exclude(stock__ticker__in=wanted).delete()
+            Watch.objects.bulk_create([Watch(user=request.user, stock=by_ticker[t]) for t in sorted(wanted - have)])
+            profile = profile_of(request.user)
+            profile.show_mine = bool(wanted)
+            profile.save(update_fields=["show_mine"])
+        if wanted:
+            messages.success(request, f"Saved {len(wanted)} stock{'s' if len(wanted) != 1 else ''}. Pages now open on them; "
+                                      "use “All stocks” at the top of a page to see the whole market.")
+        else:
+            messages.info(request, "No stocks selected: pages show the whole market.")
+        return redirect(_next(request, reverse("dashboard")))
+
+    rows = {r["ticker"]: r for r in queries.stock_rows(sort="ticker", desc=False)}
+    mine = set(watched(request.user))
+    groups: dict[str, list] = {}
+    for s in stocks:
+        r = rows.get(s.ticker, {})
+        groups.setdefault(s.sector or "Other", []).append({
+            "ticker": s.ticker, "name": s.name, "price": r.get("price"), "change_pct": r.get("change_pct"),
+            "composite": r.get("composite"), "suspended": s.is_suspended, "on": s.ticker in mine,
+        })
+    ranked = sorted((r for r in rows.values() if r.get("market_cap") and not r.get("suspended")),
+                    key=lambda r: -r["market_cap"])
+    presets = {
+        "Top picks": [p["ticker"] for p in queries.recommendations().get("top5", [])],
+        "10 largest": [r["ticker"] for r in ranked[:10]],
+        "Best scores": [r["ticker"] for r in sorted(rows.values(), key=lambda r: -(r.get("composite") or 0))[:10]],
+    }
+    return render(request, "accounts/customise.html", {
+        "groups": sorted(groups.items()), "count": len(mine), "presets": {k: v for k, v in presets.items() if v},
+        "next": _next(request, ""), "nav": "account",
+    })
